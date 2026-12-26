@@ -58,6 +58,12 @@ Added in the latest pass over the tree:
 - `draw`: skip unchanged table root writes after checking fills (#813). A
   repeated bind of the same table with the same root keeps the bind cache
   valid unless a fill or replacement actually changed it.
+- `host`: assist blocked completion releases (#868). When a submission reaches
+  the completion reaper's item or byte pressure limit, a bounded helper thread
+  can drain up to 32 completed objects at a time alongside the primary reaper,
+  with a 250 µs head start for large count backlogs. Dequeue stays FIFO, flush
+  accounts for both active batches, and `LARP_REAP_ASSIST=0` disables the
+  helper.
 
 ## Verification
 
@@ -76,6 +82,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   unrelated to this change)
 - `host::flight_ranges::tests` — 3 tests passed
 - `draw::tests::repeated_table_root_preserves_cache_only_without_refill_or_replacement` — passed
+- `host::completion_reaper::tests` — 11 tests passed
 
 Known gaps:
 
