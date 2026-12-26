@@ -10419,6 +10419,47 @@ fn join_copy_ranges(
     ranges.truncate(w + 1);
 }
 
+/// Both flight insertion paths hold the line lock. Keep publishing the
+/// flight itself even when it adds no memory hazards. The last published
+/// indices already describe every older flight in that case.
+fn publish_flight_ranges(
+    written: &mut Vec<(usize, usize)>,
+    by_copy: &mut Vec<(usize, usize, usize)>,
+    sent: &Sent,
+) {
+    let more = sent.back.iter().flat_map(|(shadow, ranges)| {
+        let owner = std::sync::Arc::as_ptr(shadow) as usize;
+        ranges.iter().map(move |&(a, b)| (owner, a, b))
+    })
+    .chain(sent.backs.iter().map(|&(a, b)| (0, a, b)))
+    .chain(closed_in_line(&sent.closed));
+    if append_flight_ranges(written, by_copy, more) {
+        in_air_changed(written, by_copy);
+    }
+}
+
+/// Walk the incoming declarations once. Empty and invalid ranges cannot
+/// change either index, so avoid sorting or taking the publication lock.
+fn append_flight_ranges(
+    written: &mut Vec<(usize, usize)>,
+    by_copy: &mut Vec<(usize, usize, usize)>,
+    more: impl IntoIterator<Item = (usize, usize, usize)>,
+) -> bool {
+    let old = written.len();
+    for (owner, a, b) in more {
+        if a < b {
+            written.push((a, b));
+            by_copy.push((owner, a, b));
+        }
+    }
+    if written.len() == old {
+        return false;
+    }
+    join_ranges(written, []);
+    join_copy_ranges(by_copy, []);
+    true
+}
+
 /// Whether anything is in the air.
 fn flying() -> bool {
     if !late() {
@@ -16214,26 +16255,7 @@ impl Host {
         let most = {
             let mut line = line();
             let Line { line: items, written, by_copy, lists: flying, .. } = &mut *line;
-            join_ranges(
-                written,
-                sent.back
-                    .iter()
-                    .flat_map(|(_, ranges)| ranges.iter().copied())
-                    .chain(sent.backs.iter().copied())
-                    .chain(closed_in_line(&sent.closed).map(|(_, a, b)| (a, b))),
-            );
-            join_copy_ranges(
-                by_copy,
-                sent.back
-                    .iter()
-                    .flat_map(|(shadow, ranges)| {
-                        let owner = std::sync::Arc::as_ptr(shadow) as usize;
-                        ranges.iter().map(move |&(a, b)| (owner, a, b))
-                    })
-                    .chain(sent.backs.iter().map(|&(a, b)| (0, a, b)))
-                    .chain(closed_in_line(&sent.closed)),
-            );
-            in_air_changed(written, by_copy);
+            publish_flight_ranges(written, by_copy, &sent);
             let was_full = *flying >= LATE_MOST;
             *flying += order.len();
             if !was_full && *flying >= LATE_MOST {
@@ -16333,26 +16355,7 @@ impl Host {
         {
             let mut line = line();
             let Line { line: items, written, by_copy, lists: flying, .. } = &mut *line;
-            join_ranges(
-                written,
-                sent.back
-                    .iter()
-                    .flat_map(|(_, ranges)| ranges.iter().copied())
-                    .chain(sent.backs.iter().copied())
-                    .chain(closed_in_line(&sent.closed).map(|(_, a, b)| (a, b))),
-            );
-            join_copy_ranges(
-                by_copy,
-                sent.back
-                    .iter()
-                    .flat_map(|(shadow, ranges)| {
-                        let owner = std::sync::Arc::as_ptr(shadow) as usize;
-                        ranges.iter().map(move |&(a, b)| (owner, a, b))
-                    })
-                    .chain(sent.backs.iter().map(|&(a, b)| (0, a, b)))
-                    .chain(closed_in_line(&sent.closed)),
-            );
-            in_air_changed(written, by_copy);
+            publish_flight_ranges(written, by_copy, &sent);
             *flying += 1;
             if *flying == LATE_MOST {
                 LATE_FULL.store(true, Ordering::Relaxed);
@@ -32096,6 +32099,22 @@ mod zero_frame_alloc_host_tests {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn read_only_flights_keep_the_published_index_and_aliases_still_count() {
+        let mut written = vec![(10, 40)];
+        let mut owners = vec![(1, 10, 40)];
+        assert!(!append_flight_ranges(&mut written, &mut owners, []));
+        assert!(!append_flight_ranges(&mut written, &mut owners, [(2, 18, 18), (0, 70, 50)]));
+        assert_eq!(owners, [(1, 10, 40)]);
+        assert!(append_flight_ranges(&mut written, &mut owners, [(2, 15, 20)]));
+        assert_eq!(written, [(10, 40)]);
+        assert!(touches_other(&written, &owners, 1, 15, 16));
+        assert!(!touches_other(&written, &owners, 1, 20, 25));
+        assert!(append_flight_ranges(&mut written, &mut owners, [(0, 40, 50), (2, 12, 15)]));
+        assert_eq!(written, [(10, 50)]);
+        assert_eq!(owners, [(0, 40, 50), (1, 10, 40), (2, 12, 20)]);
+    }
 
     #[test]
     fn join_ranges_and_join_copy_ranges_coalesce_in_place() {
