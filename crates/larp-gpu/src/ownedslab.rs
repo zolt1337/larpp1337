@@ -47,6 +47,7 @@ pub(crate) const LARGEST: u64 = 1 << 20;
 const ALIGN: u64 = 1 << 16;
 /// Growth slack past twice live copy bytes (`may_grow`).
 const SLACK: u64 = 64 << 20;
+const SLACK_OVER_TARGET: u64 = 16 << 20;
 
 /// Live copy bytes, published heap bytes, and in-flight reserved heap bytes.
 #[derive(Default)]
@@ -101,14 +102,22 @@ fn fit(next: u64, size: u64, capacity: u64) -> Option<(u64, u64)> {
     (end <= capacity).then_some((at, end))
 }
 
+fn may_grow_with(live: u64, kept: u64, size: u64, capacity: u64, slack: u64) -> bool {
+    kept.saturating_add(capacity) <= live.saturating_add(size).saturating_mul(2).saturating_add(slack)
+}
+
 /// Whether one more heap may be made for a copy of `size` bytes, with `live`
 /// bytes of copies alive and `kept` bytes of heaps reserved/kept.
 fn may_grow(live: u64, kept: u64, size: u64, capacity: u64) -> bool {
-    kept.saturating_add(capacity)
-        <= live
-            .saturating_add(size)
-            .saturating_mul(2)
-            .saturating_add(SLACK)
+    may_grow_with(live, kept, size, capacity, SLACK)
+}
+
+fn current_slack() -> u64 {
+    if over_target() {
+        SLACK_OVER_TARGET
+    } else {
+        SLACK
+    }
 }
 
 const CLASSES: usize = (LARGEST / ALIGN) as usize;
@@ -281,7 +290,15 @@ struct ReuseSlabs<H> {
     over_budget: fn() -> bool,
 }
 
-static REUSE_SLABS: ReuseSlabs<ID3D12Heap> = ReuseSlabs::new(&COUNTS, crate::cardmem::tight_over_budget);
+static REUSE_SLABS: ReuseSlabs<ID3D12Heap> = ReuseSlabs::new(&COUNTS, drop_spare_on_empty);
+
+fn over_target() -> bool {
+    crate::cardmem::figures_readonly(false).is_some_and(|f| f.budget != 0 && f.used > f.target())
+}
+
+fn drop_spare_on_empty() -> bool {
+    crate::cardmem::tight_over_budget() || over_target()
+}
 
 fn reuse_capacity(tight: bool) -> u64 {
     if tight { 4 << 20 } else { 8 << 20 }
@@ -307,6 +324,18 @@ impl<H> ReuseSlabs<H> {
         }
         drop(pools);
         drop(gone);
+    }
+
+    fn drain_empty(&self) -> u64 {
+        let mut gone = Vec::new();
+        let Ok(mut pools) = self.pools.try_lock() else { return 0 };
+        for pool in pools.iter_mut() {
+            gone.extend(pool.extract_if(.., |h| h.live_bytes == 0));
+        }
+        drop(pools);
+        let reclaimed: u64 = gone.iter().map(|h| h.size).sum();
+        drop(gone);
+        reclaimed
     }
 }
 
@@ -340,8 +369,13 @@ impl<H: Clone> ReuseSlabs<H> {
         if let Some(hit) = place(&mut pools[pool as usize]) {
             return Some(hit);
         }
-        if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity)
-            || !allow(capacity)
+        if !may_grow_with(
+            counts.live.load(Relaxed),
+            counts.reserved.load(Relaxed),
+            bytes,
+            capacity,
+            current_slack(),
+        ) || !allow(capacity)
         {
             return None;
         }
@@ -542,6 +576,13 @@ fn trim_idle<H>(slabs: &Mutex<Slabs<H>>, idle: impl Fn(u64) -> bool) {
     drop(gone);
 }
 
+pub(crate) fn drain_empty() -> u64 {
+    if !enabled() {
+        return 0;
+    }
+    REUSE_SLABS.drain_empty()
+}
+
 /// Called by the once-per-second host sweep. External resource references
 /// still retain their heap through `poolheap::hold` or their `SlotTag`.
 pub(crate) fn sweep() {
@@ -725,6 +766,24 @@ mod tests {
         assert!(may_grow(ALIGN, SLACK, 0, 2 * ALIGN));
         assert!(!may_grow(ALIGN, SLACK, 0, 2 * ALIGN + 1));
         assert!(may_grow(u64::MAX, u64::MAX, u64::MAX, 1));
+        // Over target, growth slack tightens from 64 MiB to 16 MiB.
+        assert!(may_grow_with(0, 0, ALIGN, SLACK_OVER_TARGET, SLACK_OVER_TARGET));
+        assert!(!may_grow_with(0, ALIGN, 0, SLACK_OVER_TARGET, SLACK_OVER_TARGET));
+    }
+
+    #[test]
+    fn drain_empty_releases_only_empty_heaps_and_reports_reclaimed_bytes() {
+        let slabs = reusable(|| false);
+        let live = slot(slabs, PoolKind::Owned, ALIGN);
+        let idle = slot(slabs, PoolKind::Uploaded, ALIGN);
+        drop(idle);
+        assert_eq!(slabs.counts.kept.load(Relaxed), 8 * ALIGN);
+        assert_eq!(slabs.drain_empty(), 4 * ALIGN);
+        assert_eq!(slabs.counts.kept.load(Relaxed), 4 * ALIGN);
+        assert_eq!(slabs.drain_empty(), 0);
+        drop(live);
+        assert_eq!(slabs.drain_empty(), 4 * ALIGN);
+        assert_eq!(slabs.counts.reserved.load(Relaxed), 0);
     }
 
     #[test]

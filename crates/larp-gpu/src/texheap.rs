@@ -1142,16 +1142,12 @@ pub(crate) fn relocate(
 static COMPACT_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn compaction_hysteresis(heaps: u64, taken: u64, block: u64, over_target: bool) -> bool {
-    let next = compaction_step_with(
+    let next = compaction_step(
         COMPACT_ACTIVE.load(Ordering::Relaxed),
         heaps,
         taken,
         block,
         over_target,
-        || {
-            crate::cardmem::look_state() == crate::cardmem::LookState::PastBudget
-                || crate::cardmem::figures_readonly(false).is_some_and(|f| f.over_budget())
-        },
     );
     COMPACT_ACTIVE.store(next, Ordering::Relaxed);
     next
@@ -1161,19 +1157,12 @@ pub(crate) fn compaction_cool_down() {
     COMPACT_ACTIVE.store(false, Ordering::Relaxed);
 }
 
-#[cfg(test)]
+/// Hysteresis gate for texture-heap compaction. Under target, waits for 3 blocks
+/// of slack (`COMPACT_SLACK_BLOCKS`) and 20% free to enter, and stops below 2
+/// blocks (`COMPACT_STOP_BLOCKS`) or 12.5% free. Over target, allows 2 blocks of
+/// slack to enter compaction so a stranded block can be reclaimed while keeping
+/// one spare block.
 fn compaction_step(active: bool, heaps: u64, taken: u64, block: u64, over_target: bool) -> bool {
-    compaction_step_with(active, heaps, taken, block, over_target, || false)
-}
-
-fn compaction_step_with(
-    active: bool,
-    heaps: u64,
-    taken: u64,
-    block: u64,
-    over_target: bool,
-    over_budget: impl FnOnce() -> bool,
-) -> bool {
     if block == 0 || heaps == 0 {
         return false;
     }
@@ -1185,11 +1174,10 @@ fn compaction_step_with(
     if free < block * slack.stop_blocks {
         return false;
     }
-    if free >= block * slack.enter_blocks {
-        return over_target || free * slack.enter_share >= heaps;
+    if over_target {
+        return true;
     }
-    // Narrow [2*block, 3*block) band: query budget only when over_target.
-    over_target && over_budget()
+    free >= block * slack.enter_blocks && free * slack.enter_share >= heaps
 }
 
 struct Slack {
@@ -1223,7 +1211,7 @@ mod compaction_tests {
             (false, 37 * B, 16 * B, false, true),
             (false, 40 * B, 37 * B, false, false),
             (false, 40 * B, 37 * B, true, true),
-            (false, 40 * B, 38 * B, true, false),
+            (false, 40 * B, 38 * B, true, true),
             (true, 16 * B, 14 * B, false, true),
             (true, 17 * B, 15 * B, false, false),
             (true, 40 * B, 38 * B, true, true),
@@ -1238,19 +1226,19 @@ mod compaction_tests {
     }
 
     #[test]
-    fn two_blocks_of_slack_enter_compaction_only_when_over_budget() {
-        let enter = |free, over_budget| compaction_step_with(false, 40 * B, 40 * B - free, B, true, || over_budget);
+    fn two_blocks_of_slack_enter_compaction_when_over_target() {
+        let enter = |free, over_target| compaction_step(false, 40 * B, 40 * B - free, B, over_target);
         assert!(!enter(2 * B - 1, true));
         assert!(enter(2 * B, true));
         assert!(!enter(2 * B, false));
-        assert!(!enter(3 * B - 1, false));
         assert!(enter(3 * B - 1, true));
-        assert!(enter(3 * B, false));
-        // Outside the [2*B, 3*B) + over_target band, over_budget is not queried.
-        assert!(!compaction_step_with(false, 8 * B, 6 * B, B, false, || unreachable!()));
-        assert!(compaction_step_with(false, 12 * B, 9 * B, B, false, || unreachable!()));
-        assert!(!compaction_step_with(false, 40 * B, 39 * B, B, true, || unreachable!()));
-        assert!(compaction_step_with(true, 40 * B, 38 * B, B, true, || unreachable!()));
+        assert!(!enter(3 * B - 1, false));
+        assert!(enter(3 * B, true));
+        assert!(!enter(3 * B, false));
+        assert!(!compaction_step(false, 8 * B, 6 * B, B, false));
+        assert!(compaction_step(false, 12 * B, 9 * B, B, false));
+        assert!(!compaction_step(false, 40 * B, 39 * B, B, true));
+        assert!(compaction_step(true, 40 * B, 38 * B, B, true));
     }
 
     #[test]

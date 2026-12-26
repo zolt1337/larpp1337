@@ -573,6 +573,10 @@ fn gpu_upload(host: &crate::host::Host) -> bool {
 
 static GROWTH: Mutex<()> = Mutex::new(());
 
+fn slab_growth_blocked(state: crate::cardmem::LookState) -> bool {
+    state == crate::cardmem::LookState::PastBudget
+}
+
 fn alloc_slice(host: &crate::host::Host, kind: PoolKind, alloc_len: u64, first_len: Option<u64>) -> Option<DirectAlloc> {
     let finished = crate::host::finished();
     let mut dropped = Vec::new();
@@ -621,8 +625,10 @@ fn grow_slab(host: &crate::host::Host, kind: PoolKind, alloc_len: u64) -> Option
     }
     let figures = crate::cardmem::figures_readonly(false);
     let card_budget = figures.map_or(0, |f| f.budget);
-    let over_budget = crate::cardmem::look_state() == crate::cardmem::LookState::PastBudget
-        || figures.is_some_and(|f| f.budget != 0 && f.used.saturating_add(SLAB_SIZE) > f.target());
+    // Only stop 4 MiB direct-slab packing once past the WDDM budget:
+    // refusing growth merely over `target()` forces small (<= 48 KiB)
+    // buffers to fall back to 64 KiB-aligned allocations, worsening VRAM use.
+    let over_budget = slab_growth_blocked(crate::cardmem::look_state());
     if !may_grow_slab(STATS[3].load(Ordering::Relaxed), STATS[1].load(Ordering::Relaxed), card_budget, over_budget) {
         return None;
     }
@@ -819,6 +825,11 @@ mod tests {
         assert!(!may_grow_slab(64 << 20, 4 << 20, 12 * gib, true));
         // Hard cap stops growth even with huge live slice bytes.
         assert!(!may_grow_slab(512 << 20, SLAB_CAP_MAX, 16 * gib, false));
+        // Over-target alone must not block 4 MiB slab growth; only PastBudget does.
+        assert!(!slab_growth_blocked(crate::cardmem::LookState::Unknown));
+        assert!(!slab_growth_blocked(crate::cardmem::LookState::UnderTarget));
+        assert!(!slab_growth_blocked(crate::cardmem::LookState::PastTarget));
+        assert!(slab_growth_blocked(crate::cardmem::LookState::PastBudget));
     }
 
     #[test]

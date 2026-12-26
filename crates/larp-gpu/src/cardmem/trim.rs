@@ -447,6 +447,7 @@ impl Sources for Live {
             let card_keep = if tier >= Tier::Warm { 0 } else { 1 };
             reclaimed = reclaimed.saturating_add(crate::heaps::drain_empty_card_heaps(card_keep));
             reclaimed = reclaimed.saturating_add(crate::directslab::reclaim());
+            reclaimed = reclaimed.saturating_add(crate::ownedslab::drain_empty());
             crate::rt::trim_spare_slabs();
         }
         if tier >= Tier::Critical {

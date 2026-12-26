@@ -46,6 +46,12 @@ Added in the latest pass over the tree:
   the stale staged copy.
 - `draw`: retain validated input bindings across repeated setters (#815) and
   build vertex buffer views in place for active slots (#807).
+- `cardmem`: trim spare slab and heap memory sooner when over the card target
+  (#822). Direct slabs only stop growing past the WDDM budget, owned slabs
+  tighten growth slack and drop spare heaps once over target, emergency and
+  pressure reclaims drain empty owned slabs, idle card heaps release after 1 s
+  over target, and texture compaction enters at two blocks of slack when over
+  target.
 
 ## Verification
 
@@ -57,6 +63,11 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `mips::compaction_tests::a_look_drops_kept_textures_in_the_sparsest_heaps_only` — passed
 - `draw::tests::in_place_vertex_updates_match_full_array_rebuild` — passed
 - `draw::tests::repeated_input_writes_only_invalidate_views_read_by_the_recorded_layout` — passed
+- `directslab::tests`, `ownedslab::tests`, `heaps::tests` (cardmem-related) and
+  `texheap::compaction_tests` — 46 passed; 4 hardware-only tests ignored;
+  `heaps::tests::private_data_failure_rolls_back_card_and_pc_buffers` fails on
+  this host with D3D12 SDK configuration error `0x887E0003` (environmental,
+  unrelated to this change)
 
 Known gaps:
 
