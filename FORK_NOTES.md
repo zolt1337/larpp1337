@@ -101,6 +101,19 @@ Added in the latest pass over the tree:
   title replaced once its members are released and its submissions finished
   (#854). Only heaps of the same flags and type, large enough and not more
   than a fifth larger, are reused.
+- `dlssfg`: add the experimental Streamline driving correction
+  (`LARP_DRIVE_FG=1|2`, default `0`) (#888). With the Streamline backend and
+  `LARP_FG_CAMERA=projection`, while the player is driving, frame generation
+  reprojects from the camera's own motion (`1`) or its rotation too (`2`).
+  Driver state is read on the title thread when the dispatch is captured; no
+  entity read or GPU readback is added to the present thread. Adapted to the
+  fork's `CameraSource`/`StreamlineEarlier` layout.
+
+Not ported:
+
+- #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
+  (raw Ray Reconstruction mismatch ring/state), so the patch has no target.
+  The fork does not ship Ray Reconstruction hooks in v0.9.0.
 
 ## Verification
 
@@ -131,6 +144,10 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp` `smallpool::tests` — 5 passed
 - `mips::kept_cap_tests` — 7 passed (includes the #879 kept-floor tests)
 - `poolheap::replaced_tests` — 8 passed (includes the #854 heap-reuse tests)
+- `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
+  `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
+  the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
+  `dlssfg::` tests passed.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
