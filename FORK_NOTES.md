@@ -79,6 +79,28 @@ Added in the latest pass over the tree:
 - `pager`: keep the Series S stream pool budget on 8 GB cards when frame
   generation at 1440p or more is active (#885). Only a title pool already over
   the 4000 MiB tier ceiling is lowered to the 3200 MiB FG ceiling.
+- `dstorage`: do not lower the title's I/O thread priorities by default (#878).
+  `LARP_DSTORAGE_LOW_IO_PRIO=0` in the launcher; the runtime switch still
+  selects the old behaviour explicitly.
+- `dstorage`: order deferred status responses and bound barrier overrides
+  (#842). Status arrays keep first-poll timestamps and serve class-3 requests
+  FIFO, at most three barrier overrides are tracked, and
+  `LARP_DSTORAGE_BARRIER_PRIO` selects the barrier priority.
+- `dstorage`: guard the storage worker behind a priority/duplication shield
+  and keep `set_thread_priority` and `read_exact_at` on the shield path (#844).
+  New `LARP_DSTORAGE_SHIELD` switch and `dstorage/shield.rs` module.
+- `smallpool`: make the title's 16-byte element pool larger at startup so it
+  does not run out after about an hour and hit `int3` at `+0x3e425da` (#873).
+  `LARP_SMALLPOOL_SCALE` defaults to `4`; documented in
+  `docs/troubleshooting-and-crashes.md` and `docs/environment-variables.md`.
+- `mips`: on cards under 19.5 GiB keep unused textures while the card is under
+  its target instead of evicting on every trim (#879). The kept floor is a
+  quarter of the reserve under target, zero past it, and `LARP_KEPT_FLOOR_MB`
+  overrides it.
+- `poolheap`: let the next alias-pool layout reuse a heap of the layout the
+  title replaced once its members are released and its submissions finished
+  (#854). Only heaps of the same flags and type, large enough and not more
+  than a fifth larger, are reused.
 
 ## Verification
 
@@ -103,6 +125,13 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `pc_bindless::tests::pc_bindless_list_pages_take_a_larger_free_room_once_their_share_is_full`
 - `pacing::tests` — 19 tests passed
 - `pager::tests::frame_generation_leaves_a_series_s_pool_on_an_eight_gb_card` — passed
+- `larp-hle` `modules::dstorage` — 68 passed, 0 failed, 5 ignored
+  (includes the #878, #842 and #844 tests)
+- `larp-game` `hooks::tests` — 7 passed
+- `larp` `smallpool::tests` — 5 passed
+- `mips::kept_cap_tests` — 7 passed (includes the #879 kept-floor tests)
+- `poolheap::replaced_tests` — 8 passed (includes the #854 heap-reuse tests)
+- PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
 
