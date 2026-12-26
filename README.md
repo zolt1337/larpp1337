@@ -1,12 +1,12 @@
-# Larp More Better v0.9.0 — Moonshot
+# larpp1337 — a personal fork of Larp More Better
 
-General-purpose Windows x64 compatibility and translation runtime for Xbox Series (GDK) titles.
+A personal, experimental fork of **Larp More Better v0.9.0 — Moonshot**, a general-purpose Windows x64 compatibility and translation runtime for Xbox Series (GDK) titles.
 
-[Download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.9.0/LarpMoreBetter-0.9.0-Moonshot.zip) | [Release notes](https://git.gtahub.st/larp-more-better/larp-more-better/releases/tag/v0.9.0) | [GitHub mirror](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.9.0) | [GPL-3.0 corresponding source](https://git.gtahub.st/larp-more-better/larp-more-better/archive/v0.9.0.zip) | [Credits and build lineage](CREDITS.md)
+Upstream project: [larp-more-better/larp-more-better](https://github.com/larp-more-better/larp-more-better). See [FORK_NOTES.md](FORK_NOTES.md) for what this fork adds and what has been tested.
+
+[Upstream v0.9.0 download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.9.0/LarpMoreBetter-0.9.0-Moonshot.zip) | [Release notes](https://git.gtahub.st/larp-more-better/larp-more-better/releases/tag/v0.9.0) | [GitHub mirror](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.9.0) | [GPL-3.0 corresponding source](https://git.gtahub.st/larp-more-better/larp-more-better/archive/v0.9.0.zip) | [Credits and build lineage](CREDITS.md)
 
 > **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
-
-> **This is a personal fork** with extra performance and memory-management improvements on top of v0.9.0. See [FORK_NOTES.md](FORK_NOTES.md) for what is included and what has been tested.
 
 ## Installation
 

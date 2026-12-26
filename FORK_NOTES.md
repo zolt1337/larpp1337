@@ -2,13 +2,23 @@
 
 This is a personal, experimental fork of
 [larp-more-better](https://github.com/larp-more-better/larp-more-better).
-It is based on **v0.9.0 — Moonshot** (`763996d` after the cherry-picks listed
-below) and adds performance and memory-management improvements backported from
-the v0.8.1-era `improvements` branch.
+It starts from a single import commit of **v0.9.0 — Moonshot** (upstream
+`8f4174a`) and keeps this fork's changes as normal commits on top. The
+improvements below were originally developed on the v0.8.1-era fork line and
+ported onto v0.9.0.
 
 It is not an official release and is not affiliated with the upstream project.
 The GPL-3.0-or-later license, credits and lineage of the upstream project still
 apply. **No proprietary title files or copyrighted game assets are included.**
+
+## History
+
+Upstream history is not copied into this repository's git log. The full
+original history remains at
+[larp-more-better/larp-more-better](https://github.com/larp-more-better/larp-more-better);
+this fork starts from an import snapshot of v0.9.0 and records its own changes
+on top. The GPL-3.0-or-later license and the upstream credits in `LICENSE` and
+`CREDITS.md` are kept unchanged.
 
 ## Improvements on top of v0.9.0
 
@@ -56,6 +66,4 @@ Known gaps:
 
 ## Branches
 
-- `main` — v0.9.0 base plus all of the work above.
-- `improvements` — the earlier v0.8.1-based branch where the same ideas were
-  first implemented; kept for reference only.
+- `main` — imported v0.9.0 base plus all of the work above.
