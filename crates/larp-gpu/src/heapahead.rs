@@ -38,6 +38,10 @@ struct State<T> {
     covered_promised: bool,
     asked_pass: u64,
     running_pass: u64,
+    /// `LARP_HEAP_AHEAD=order` passes being recorded right now. Recorded on
+    /// separate title threads, so several can be in flight at once and a
+    /// single slot would lose the ones overwritten.
+    recording: Vec<u64>,
     ready: Vec<ReadyPass<T>>,
 }
 
@@ -52,6 +56,7 @@ impl<T> State<T> {
             covered_promised: false,
             asked_pass: 0,
             running_pass: 0,
+            recording: Vec::new(),
             ready: Vec::new(),
         }
     }
@@ -116,6 +121,38 @@ impl<T> Engine<T> {
 
     fn lock(&self) -> MutexGuard<'_, State<T>> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `LARP_HEAP_AHEAD=order`: claims the ordered pass for `frame`, or answers
+    /// the pass already claimed for it. Returns the pass ID, whether this call
+    /// claimed it, and completed passes too old to be wanted (to recycle).
+    fn claim_order(&self, frame: u64) -> (u64, bool, Vec<T>) {
+        let mut st = self.lock();
+        if st.frame == frame && st.order_pass != 0 {
+            STATS[SERVED].fetch_add(1, Relaxed);
+            return (st.order_pass, false, Vec::new());
+        }
+        let pass_id = st.alloc_pass();
+        st.frame = frame;
+        st.order_pass = pass_id;
+        st.recording.push(pass_id);
+        let unsent = st.drain_for_kick();
+        (pass_id, true, unsent)
+    }
+
+    /// `LARP_HEAP_AHEAD=order`: marks the pass `pass_id` recorded and publishes
+    /// its list, if one was made, for submissions that depend on it.
+    fn complete_order(&self, pass_id: u64, made: Option<T>) {
+        {
+            let mut st = self.lock();
+            st.recording.retain(|&p| p != pass_id);
+            if let Some(list) = made {
+                st.ready.push(ReadyPass { pass_id, list, promised: true });
+            } else if st.order_pass == pass_id {
+                st.order_pass = 0;
+            }
+        }
+        self.made.notify_all();
     }
 
     fn worker_step(&self, make_pass: impl FnOnce(usize) -> Option<T>) {
@@ -263,7 +300,9 @@ impl<T> Engine<T> {
         wanted.dedup();
         let mut st = self.lock();
         let needs_wait = |st: &State<T>| {
-            wanted.iter().any(|&pid| st.running_pass == pid || st.asked_pass == pid)
+            wanted
+                .iter()
+                .any(|&pid| st.running_pass == pid || st.asked_pass == pid || st.recording.contains(&pid))
         };
         if needs_wait(&st) {
             let began = Instant::now();
@@ -385,20 +424,10 @@ pub(crate) fn made_in_order(
     if !order() {
         return None;
     }
-    let (pass_id, unsent) = {
-        let mut st = ENGINE.lock();
-        if st.frame == frame && st.order_pass != 0 {
-            let pass_id = st.order_pass;
-            STATS[SERVED].fetch_add(1, Relaxed);
-            return Some(pass_id);
-        }
-        let pass_id = st.alloc_pass();
-        st.frame = frame;
-        st.order_pass = pass_id;
-        st.running_pass = pass_id;
-        let unsent = st.drain_for_kick();
-        (pass_id, unsent)
-    };
+    let (pass_id, claimed, unsent) = ENGINE.claim_order(frame);
+    if !claimed {
+        return Some(pass_id);
+    }
     if !unsent.is_empty() {
         STATS[DROPPED].fetch_add(unsent.len() as u64, Relaxed);
         crate::list::recycle(unsent, &[]);
@@ -417,16 +446,7 @@ pub(crate) fn made_in_order(
     STATS[PASS_US].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
     STATS[INSIDE].fetch_add(1, Relaxed);
     let ok = made.is_some();
-    {
-        let mut st = ENGINE.lock();
-        st.running_pass = 0;
-        if let Some(list) = made {
-            st.ready.push(ReadyPass { pass_id, list, promised: true });
-        } else if st.order_pass == pass_id {
-            st.order_pass = 0;
-        }
-    }
-    ENGINE.made.notify_all();
+    ENGINE.complete_order(pass_id, made);
     ok.then_some(pass_id)
 }
 
@@ -710,5 +730,101 @@ mod tests {
         switcher.join().unwrap();
 
         assert_eq!(engine.before_passes(&[pass_b]), vec!["promised_B"]);
+    }
+
+    /// Issue #750: `LARP_HEAP_AHEAD=order` records on title threads, so two
+    /// refreshes can be recording at once. A submission asking for the first
+    /// must wait for it even after a second refresh starts, and finishing the
+    /// second must not release the wait.
+    #[test]
+    fn overlapping_order_passes_are_each_waited_for() {
+        let engine = Arc::new(Engine::<&'static str>::new());
+        let (first, claimed_first, _) = engine.claim_order(11);
+        let (second, claimed_second, _) = engine.claim_order(12);
+        assert!(claimed_first && claimed_second);
+        assert_ne!(first, second);
+        // A second caller for a frame already claimed shares its pass.
+        let (same, claimed_again, _) = engine.claim_order(12);
+        assert_eq!(same, second);
+        assert!(!claimed_again);
+
+        let e = Arc::clone(&engine);
+        let asks_first = std::thread::spawn(move || e.before_passes(&[first]));
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!asks_first.is_finished(), "a submission must wait for its recording pass");
+        // The second refresh finishes first: the first is still recording, so
+        // the wait goes on and the second's list is kept for its own submission.
+        engine.complete_order(second, Some("second"));
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!asks_first.is_finished(), "finishing another pass must not release the wait");
+        engine.complete_order(first, Some("first"));
+        assert_eq!(asks_first.join().unwrap(), vec!["first"]);
+        assert_eq!(engine.before_passes(&[second]), vec!["second"]);
+    }
+
+    /// Issue #750: once an older refresh has finished, the newer one still
+    /// being recorded must be waited for (one shared slot lost it).
+    #[test]
+    fn a_submission_still_waits_after_an_older_order_pass_finishes() {
+        let engine = Arc::new(Engine::<&'static str>::new());
+        let (older, _, _) = engine.claim_order(21);
+        let (newer, _, _) = engine.claim_order(22);
+        engine.complete_order(older, Some("older"));
+        let e = Arc::clone(&engine);
+        let asks_newer = std::thread::spawn(move || e.before_passes(&[newer]));
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!asks_newer.is_finished(), "the newer refresh is still being recorded");
+        engine.complete_order(newer, Some("newer"));
+        assert_eq!(asks_newer.join().unwrap(), vec!["newer"]);
+        assert_eq!(engine.before_passes(&[older]), vec!["older"]);
+    }
+
+    /// Issue #750, end to end: two real ordered refreshes recording at once,
+    /// each behind one title list in one `ExecuteCommandLists`.
+    #[cfg(test)]
+    mod overlapping_refreshes {
+        use super::*;
+
+        fn given_while_recording(ask_second: bool, frames: [u64; 2]) -> usize {
+            assert!(order(), "run with LARP_HEAP_AHEAD=order");
+            let heaps = [4, 4].map(crate::descriptor::test_view_heap_with_count);
+            std::thread::scope(|s| {
+                let mut held = [0, 1].map(|i| Some(heaps[i].host().expect("a D3D12 device").picks().lock().unwrap()));
+                let start = |i: usize| {
+                    let before = ENGINE.lock().next_pass;
+                    let (heap, frame) = (&heaps[i], frames[i]);
+                    let refresh = s.spawn(move || made_in_order(heap, heap.host().unwrap(), frame).unwrap());
+                    while ENGINE.lock().next_pass == before {
+                        std::thread::yield_now();
+                    }
+                    (refresh, before + 1)
+                };
+                let (first, first_pass) = start(0);
+                let (_, second_pass) = start(1);
+                let asked = if ask_second {
+                    held[0] = None;
+                    first.join().unwrap();
+                    second_pass
+                } else {
+                    first_pass
+                };
+                let submission = s.spawn(move || ENGINE.before_passes(&[asked]).len());
+                std::thread::sleep(Duration::from_millis(200));
+                drop(held);
+                submission.join().unwrap()
+            })
+        }
+
+        #[test]
+        #[ignore = "needs a D3D12 device and LARP_HEAP_AHEAD=order"]
+        fn a_submission_waits_for_its_refresh_after_a_second_one_starts() {
+            assert_eq!(given_while_recording(false, [11, 12]), 1);
+        }
+
+        #[test]
+        #[ignore = "needs a D3D12 device and LARP_HEAP_AHEAD=order"]
+        fn a_submission_waits_for_its_refresh_after_an_older_one_finishes() {
+            assert_eq!(given_while_recording(true, [21, 22]), 1);
+        }
     }
 }
