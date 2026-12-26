@@ -109,6 +109,14 @@ Added in the latest pass over the tree:
   entity read or GPU readback is added to the present thread. Adapted to the
   fork's `CameraSource`/`StreamlineEarlier` layout.
 
+- `pager`: lend memory to the title while a save waits for its 1.5 MB buffers
+  (#884). A lowered streaming budget can otherwise refuse the save's own two
+  allocations for more than the 100 frames the title waits, failing autosaves
+  and manual saves. While either save request is pending, hand-outs are lent
+  in the card's room without holding the budget under the lowered one; with
+  no card room only the exact awaited buffer raises the budget, capped at the
+  title's own budget. The two request addresses come from the addon table.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -144,6 +152,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp` `smallpool::tests` — 5 passed
 - `mips::kept_cap_tests` — 7 passed (includes the #879 kept-floor tests)
 - `poolheap::replaced_tests` — 8 passed (includes the #854 heap-reuse tests)
+- `pager::tests` — 51 passed, including the 4 #884 save-buffer lending tests
+- `larp-game` `hooks::tests` — 7 passed; `cargo check -p larp --bin larp` passed
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
