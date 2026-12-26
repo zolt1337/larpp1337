@@ -153,6 +153,11 @@ Added in the latest pass over the tree:
   sibling runtime DLLs resolve from its own folder, and `<root>/bin/mods` plus
   its plugin host are picked up without duplicates.
 
+- `hud`: support 16:10 virtual HUD with the baked SGA startup and bind the baked
+  map reticle hooks (#1081). 16:10 outputs auto-enable the 16:10 virtual stage,
+  publish the virtual HUD cells to the baked HAL, and bind the map cursor
+  hooks from the baked observer table.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -207,6 +212,9 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp` `mods::fg_choice_tests::xinput_proxy_path_finds_root_and_native_bin_subdir`
   and `plan_installed_mods_discovers_bin_mods_and_plugin_host_in_moonshot_native_layout`
   — passed; `cargo check -p larp --bin larp` passed (#1051)
+- `larp` lib `run::baked_v2::tests::cells_enable_16_10_virtual_hud_and_relax_pool_bounds`
+  and `all_cell_indices_and_both_layouts` — passed; `larp-hle` `mapmouse::tests`
+  — 14 passed (#1081)
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
