@@ -68,6 +68,11 @@ Added in the latest pass over the tree:
   pipelines (#1048). When the runtime vignette is off, PC bindless draws build
   a per-draw patched CB4 bank with identity edge constants, and native PC
   packing falls back so the override is honored.
+- `pc_bindless`: coalesce free material-record intervals and cap the persistent
+  reserve at 8 MiB (#998). Transient emit pages grow from the bottom while
+  persistent records grow from the top, the launcher forwards
+  `LARP_PC_RECORD_MIB` unless overridden, and large buffers keep a 120 MiB
+  emit-page share on a 128 MiB pool.
 
 ## Verification
 
@@ -88,6 +93,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `draw::tests::repeated_table_root_preserves_cache_only_without_refill_or_replacement` — passed
 - `host::completion_reaper::tests` — 11 tests passed
 - `draw::pc_pass::tests::vignette_target_for_bank_matches_only_the_target_table_cbv` — passed
+- `pc_bindless::records::usage_tests` — 6 tests passed, plus
+  `pc_bindless::tests::pc_bindless_list_pages_take_a_larger_free_room_once_their_share_is_full`
 
 Known gaps:
 
