@@ -158,6 +158,12 @@ Added in the latest pass over the tree:
   publish the virtual HUD cells to the baked HAL, and bind the map cursor
   hooks from the baked observer table.
 
+- `hooks`: opt-in high-speed vehicle streaming rule (#843). `LARP_STREAM_SPEED_RULE`
+  defaults to `title`; `soft` allows rising bands up to 2/3 only while VRAM
+  pressure is 0 and the oldest queued DirectStorage read is `<= 25 ms`, and
+  `off` disables the speed demotion. DirectStorage only tracks queue age when
+  `soft` is selected.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -215,6 +221,9 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp` lib `run::baked_v2::tests::cells_enable_16_10_virtual_hud_and_relax_pool_bounds`
   and `all_cell_indices_and_both_layouts` — passed; `larp-hle` `mapmouse::tests`
   — 14 passed (#1081)
+- `larp-hle` `modules::dstorage` — 69 passed, 0 failed, 5 ignored (#843);
+  `larp` `hooks::stream_speed::tests` — 4 passed; `larp-game` hook test and
+  `cargo check -p larp --bin larp` — passed
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88

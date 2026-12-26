@@ -1356,6 +1356,7 @@ impl Lanes {
         self.clock[class] += size * COST[class];
         self.lane_now[class] = arrival_floor.unwrap_or(lane.clock);
         lane.clock += size;
+        self.publish_oldest_pending();
         Some(Job {
             lane: id,
             buffer,
@@ -1410,12 +1411,14 @@ impl Lanes {
             lane.clock = lane.clock.max(self.lane_now[class]);
         }
         let now = Stamp::now();
+        let submitted_at = queue_age_now();
         let mut from = lane.reads.len();
         for command in std::mem::take(&mut lane.unsubmitted) {
             let seq = self.next_seq;
             self.next_seq += 1;
             match command {
-                Command::Read(request, into) => {
+                Command::Read(mut request, into) => {
+                    request.submitted_at = submitted_at;
                     lane.pending_title += usize::from(matches!(into, Some(Destination::Title)));
                     lane.reads.push_back((seq, request, now, into));
                 }
@@ -1429,7 +1432,20 @@ impl Lanes {
         }
         bridge::reserve(lane, id, from);
         lane.flush();
+        self.publish_oldest_pending();
         stats::depth(self.lanes.values().map(|l| l.reads.len()).sum());
+    }
+
+    fn publish_oldest_pending(&self) {
+        if !queue_age_observed() {
+            return;
+        }
+        let oldest = self
+            .lanes
+            .values()
+            .filter_map(|lane| lane.reads.front().and_then(|(_, req, ..)| req.submitted_at))
+            .min();
+        publish_queue_age(oldest);
     }
 }
 
@@ -1542,6 +1558,7 @@ fn close_lane(id: u64) {
             .unwrap_or_else(|e| e.into_inner());
     }
     lanes.lanes.remove(&id);
+    lanes.publish_oldest_pending();
     scheduler.finished.notify_all();
     drop(lanes);
     drop(dropped_requests);
@@ -1643,6 +1660,7 @@ impl Request {
 struct QueuedRequest {
     request: Request,
     remaining: Option<Arc<AtomicUsize>>,
+    submitted_at: Option<Instant>,
 }
 
 impl QueuedRequest {
@@ -1650,7 +1668,11 @@ impl QueuedRequest {
         if let Some(file) = request.file_source() {
             add_ref_instance(file);
         }
-        Self { request, remaining: None }
+        Self {
+            request,
+            remaining: None,
+            submitted_at: None,
+        }
     }
 
     /// Releases the held file reference early (outside the scheduler lock and
@@ -1674,6 +1696,42 @@ impl std::ops::Deref for QueuedRequest {
 
     fn deref(&self) -> &Request {
         &self.request
+    }
+}
+
+/// Opt-in tracking of the oldest queued (unstarted) DirectStorage read age,
+/// used by `LARP_STREAM_SPEED_RULE=soft` to back off under queue backlog.
+static QUEUE_AGE_CLOCK: OnceLock<Instant> = OnceLock::new();
+static QUEUE_AGE_OLDEST: AtomicU64 = AtomicU64::new(0);
+
+/// Enables lock-free tracking of the oldest pending DirectStorage read age.
+pub fn observe_queue_age() {
+    QUEUE_AGE_CLOCK.get_or_init(Instant::now);
+}
+
+#[inline]
+fn queue_age_observed() -> bool {
+    QUEUE_AGE_CLOCK.get().is_some()
+}
+
+#[inline]
+fn queue_age_now() -> Option<Instant> {
+    queue_age_observed().then(Instant::now)
+}
+
+fn publish_queue_age(oldest: Option<Instant>) {
+    if let Some(start) = QUEUE_AGE_CLOCK.get() {
+        let encoded = oldest.map_or(0, |at| 1 + at.saturating_duration_since(*start).as_micros() as u64);
+        QUEUE_AGE_OLDEST.store(encoded, Ordering::Relaxed);
+    }
+}
+
+/// Age in microseconds of the oldest queued (not yet started) DirectStorage
+/// read, or `0` when empty or not observed.
+pub fn oldest_pending_us() -> u64 {
+    match (QUEUE_AGE_OLDEST.load(Ordering::Relaxed), QUEUE_AGE_CLOCK.get()) {
+        (0, _) | (_, None) => 0,
+        (stamp, Some(start)) => (start.elapsed().as_micros() as u64).saturating_sub(stamp - 1),
     }
 }
 
@@ -3715,6 +3773,38 @@ mod queue_tests {
             assert_eq!(lanes.running_buffers, workers - 1);
             larp_gpu::mips::release(handle);
         }
+    }
+
+    #[test]
+    fn oldest_pending_us_tracks_earliest_queued_read_when_observed() {
+        // The pending-age clock is process-global and would be clobbered by
+        // other tests' local Lanes, so run the body in a child test process.
+        const CHILD: &str = "LARP_TEST_DSTORAGE_QUEUE_AGE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "modules::dstorage::queue_tests::oldest_pending_us_tracks_earliest_queued_read_when_observed",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success(), "child queue-age test failed");
+            return;
+        }
+        observe_queue_age();
+        let mut lanes = test_lanes(32 << 20);
+        lanes.lanes.insert(1, Lane::new(2, 8));
+        lanes.publish_oldest_pending();
+        assert_eq!(oldest_pending_us(), 0);
+
+        push_read(&mut lanes, 1, 1 << 20);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert!(oldest_pending_us() >= 1_000);
+
+        let job = lanes.start().expect("read starts");
+        assert_eq!(oldest_pending_us(), 0);
+        lanes.finish(&job, Ok(()));
     }
 
     #[test]
