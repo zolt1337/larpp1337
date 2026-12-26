@@ -143,6 +143,11 @@ Added in the latest pass over the tree:
   mode, and toggling Frame Warp updates `latency_mode` while dropping the
   stale legacy `frame_warp` key.
 
+- `updater`: skip unchanged files and rotate locked DLLs (#1040). Files whose
+  bytes already match the installed copy are skipped so locked identical DLLs
+  (like `D3D12\D3D12Core.dll`) do not fail the update; changed in-use DLLs are
+  renamed to `.dll.old`, rolled back on failure, and removed on next cleanup.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -192,6 +197,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `startup_movies_choices_keep_the_legacy_intro_default` — passed
 - `larp-hle` `pipeline_env_emits_frame_warp_on_for_canonical_latency_mode` and
   `frame_warp_toggle_persists_across_migration_and_restart` — passed (#1044)
+- launcher `unchanged_loaded_dll_is_skipped_without_failing_preflight` and
+  `changed_in_use_dll_rotates_to_old_and_cleans_up_on_restart` — passed (#1040)
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
