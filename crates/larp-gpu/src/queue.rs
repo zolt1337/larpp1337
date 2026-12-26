@@ -877,7 +877,9 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         if !this.is_null() {
             let ahead = crate::heapahead::before(lists);
             if !ahead.is_empty() {
-                let order = vec![0; ahead.len()];
+                // `order` names which list of `ahead` runs at each position:
+                // each ahead list goes out once, in the order it was returned.
+                let order: Vec<usize> = (0..ahead.len()).collect();
                 let mut held = lock(&queue(this).held);
                 if held.can_submit_directly() && crate::host::late() {
                     drop(held);

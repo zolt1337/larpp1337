@@ -827,4 +827,50 @@ mod tests {
             assert_eq!(given_while_recording(true, [21, 22]), 1);
         }
     }
+
+    /// Issue #749, end to end: two title lists, one behind each of two
+    /// ordered refreshes, submitted in one `ExecuteCommandLists`. Each refresh
+    /// list must be submitted exactly once.
+    #[cfg(test)]
+    mod two_in_one_submission {
+        use super::*;
+        use std::sync::atomic::AtomicU32;
+
+        #[test]
+        #[ignore = "needs a D3D12 device and LARP_HEAP_AHEAD=order"]
+        fn two_refreshes_in_one_submission_are_each_submitted_once() {
+            static SUBMITTED: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+            assert!(order(), "run with LARP_HEAP_AHEAD=order");
+            let heap = crate::descriptor::test_view_heap_with_count(4);
+            let host = heap.host().expect("a D3D12 device");
+            let passes = [31, 32].map(|frame| made_in_order(&heap, host, frame).unwrap());
+            // Count each refresh list as it is submitted.
+            for (i, &pass) in passes.iter().enumerate() {
+                let st = ENGINE.lock();
+                let made = st.ready.iter().find(|r| r.pass_id == pass).unwrap();
+                made.list.host().defer(move || {
+                    SUBMITTED[i].fetch_add(1, Relaxed);
+                });
+            }
+            // Two title lists, one behind each refresh, in one ExecuteCommandLists.
+            let null: This = std::ptr::null();
+            let id = &crate::resource::PAGEABLE_IIDS[1];
+            let slot = |this: This, at: usize| unsafe { *(*this).table().add(at) };
+            let (mut queue, mut allocator) = (null, null);
+            let direct = [0u32; 4];
+            assert_eq!(crate::queue::create(null, direct.as_ptr().cast(), id, &mut queue), 0);
+            assert_eq!(crate::list::create_allocator(null, 0, id, &mut allocator), 0);
+            let lists = passes.map(|pass| {
+                let mut list = null;
+                assert_eq!(crate::list::create_list(null, 0, 0, allocator, null, id, &mut list), 0);
+                crate::list::host_list(list).unwrap().set_heap_ahead_pass(pass);
+                let close: extern "system" fn(This) -> i32 = unsafe { std::mem::transmute(slot(list, 9)) };
+                assert_eq!(close(list), 0);
+                list
+            });
+            let execute: extern "system" fn(This, u32, *const This) = unsafe { std::mem::transmute(slot(queue, 10)) };
+            execute(queue, 2, lists.as_ptr());
+            assert_eq!([0, 1].map(|i| SUBMITTED[i].load(Relaxed)), [1, 1]);
+        }
+    }
 }
