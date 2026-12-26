@@ -164,6 +164,12 @@ Added in the latest pass over the tree:
   `off` disables the speed demotion. DirectStorage only tracks queue age when
   `soft` is selected.
 
+- `pt`: opt-in full-resolution screen-space contact occlusion for Standalone
+  RTAO (`LARP_RTAO_SCREEN_SPACE=1`, default `0`) (#1065). Uses visible depth
+  and normals when the screen-AO shader is built with DXC at build time;
+  otherwise the regular ray-traced path stays active. The GPU test is compiled
+  only with that shader.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -224,6 +230,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp-hle` `modules::dstorage` — 69 passed, 0 failed, 5 ignored (#843);
   `larp` `hooks::stream_speed::tests` — 4 passed; `larp-game` hook test and
   `cargo check -p larp --bin larp` — passed
+- `larp-gpu` built and linked with #1065; `pt::tests::screen_ao` is gated on
+  `screen_ao_shader` (DXC at build time) and did not run on this host
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
