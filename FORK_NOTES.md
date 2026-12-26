@@ -148,6 +148,11 @@ Added in the latest pass over the tree:
   (like `D3D12\D3D12Core.dll`) do not fail the update; changed in-use DLLs are
   renamed to `.dll.old`, rolled back on failure, and removed on next cleanup.
 
+- `mods`: discover VISE's `xinput1_4.dll` and `bin/mods` in the Moonshot native
+  layout (#1051). The proxy is loaded with `LOAD_WITH_ALTERED_SEARCH_PATH` so
+  sibling runtime DLLs resolve from its own folder, and `<root>/bin/mods` plus
+  its plugin host are picked up without duplicates.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -199,6 +204,9 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `frame_warp_toggle_persists_across_migration_and_restart` — passed (#1044)
 - launcher `unchanged_loaded_dll_is_skipped_without_failing_preflight` and
   `changed_in_use_dll_rotates_to_old_and_cleans_up_on_restart` — passed (#1040)
+- `larp` `mods::fg_choice_tests::xinput_proxy_path_finds_root_and_native_bin_subdir`
+  and `plan_installed_mods_discovers_bin_mods_and_plugin_host_in_moonshot_native_layout`
+  — passed; `cargo check -p larp --bin larp` passed (#1051)
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
