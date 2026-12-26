@@ -73,6 +73,9 @@ Added in the latest pass over the tree:
   persistent records grow from the top, the launcher forwards
   `LARP_PC_RECORD_MIB` unless overridden, and large buffers keep a 120 MiB
   emit-page share on a 128 MiB pool.
+- `pacing`: make the saved Auto (VRR) frame pacing (`LARP_FRAME_PACING=auto`)
+  cap shown frames just under the display refresh (#872). An explicit
+  `LARP_FRAME_CAP` still wins.
 
 ## Verification
 
@@ -95,6 +98,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `draw::pc_pass::tests::vignette_target_for_bank_matches_only_the_target_table_cbv` — passed
 - `pc_bindless::records::usage_tests` — 6 tests passed, plus
   `pc_bindless::tests::pc_bindless_list_pages_take_a_larger_free_room_once_their_share_is_full`
+- `pacing::tests` — 19 tests passed
 
 Known gaps:
 
