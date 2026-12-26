@@ -117,6 +117,27 @@ Added in the latest pass over the tree:
   no card room only the exact awaited buffer raises the budget, capped at the
   title's own budget. The two request addresses come from the addon table.
 
+- Upstream v0.9.1 hotfix fixes merged from `8e9044a`:
+  - `hudless`: scale a premultiplied UI plane of any size to the picture size
+    for frame generation instead of dropping non-picture-size UI planes.
+  - `sampler`: use the NVIDIA DLSS guide (not the softer Nyquist curve) for the
+    default auto mip bias with Ray Reconstruction, fixing curved-surface mip
+    rings.
+  - `rrhit`: default `LARP_RR_REFLECTION_CUT` off (opt-in with `1`/`on`/`true`)
+    to stop indoor speckles; `pane_switches` stays on by default.
+  - `shader_replace`: default `LARP_GI_STEADY` off to stop vehicle ghosting;
+    explicit `LARP_GI_STEADY=1` still enables it.
+  - `bink_native`: fill the BT.709 video color matrix at `HBINK+0x60` so Bink
+    video is not black.
+  - `settings`/launchers: Startup movies Off skips only the intro; in-game video
+    is never disabled. `graphics.movies` accepts `off`/`all`, defaults `off`,
+    and old `intro` maps to `off`.
+  - Launcher and settings-core updates included. The launcher package version
+    was left at the fork's value.
+  - `launcher/compat/v0.6/.gitattributes` now enforces LF on signed JSON and
+    sha256 fixtures (upstream #1034), so Windows `core.autocrlf` checkouts keep
+    the v0.6 fixture signature valid.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -154,6 +175,16 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `poolheap::replaced_tests` — 8 passed (includes the #854 heap-reuse tests)
 - `pager::tests` — 51 passed, including the 4 #884 save-buffer lending tests
 - `larp-game` `hooks::tests` — 7 passed; `cargo check -p larp --bin larp` passed
+- `sampler::tests` — 18 passed (v0.9.1 hotfix)
+- `shader_replace::gi_steady::tests` — 2 passed
+- `rrhit::tests::opaque_reflection_cut_can_be_enabled_explicitly` — passed
+- `hudless::tests::only_one_sdr_plane_is_tagged_as_premultiplied_ui` — passed
+- `dlss_contract_audit` — 8 passed
+- `larp-hle` bink_native movie test, `modules::bink::tests` (4),
+  `settings::lmb_config::tests::startup_movies_off_skips_only_the_intro` — passed
+- `larp-settings-core` — 47 passed
+- launcher `startup_movies_never_disable_in_game_video` and
+  `startup_movies_choices_keep_the_legacy_intro_default` — passed
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
