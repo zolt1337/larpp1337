@@ -138,6 +138,11 @@ Added in the latest pass over the tree:
     sha256 fixtures (upstream #1034), so Windows `core.autocrlf` checkouts keep
     the v0.6 fixture signature valid.
 
+- `settings`: persist Reflex 2 Frame Warp across restarts (#1044). Startup
+  now emits `LARP_FRAME_WARP=on` for the canonical `latency_mode = "frame_warp"`
+  mode, and toggling Frame Warp updates `latency_mode` while dropping the
+  stale legacy `frame_warp` key.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -185,6 +190,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp-settings-core` — 47 passed
 - launcher `startup_movies_never_disable_in_game_video` and
   `startup_movies_choices_keep_the_legacy_intro_default` — passed
+- `larp-hle` `pipeline_env_emits_frame_warp_on_for_canonical_latency_mode` and
+  `frame_warp_toggle_persists_across_migration_and_restart` — passed (#1044)
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
