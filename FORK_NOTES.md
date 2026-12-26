@@ -52,6 +52,9 @@ Added in the latest pass over the tree:
   pressure reclaims drain empty owned slabs, idle card heaps release after 1 s
   over target, and texture compaction enters at two blocks of slack when over
   target.
+- `host`: cache in-flight range lookups per recording thread (#810). Constant
+  views on a recording thread reuse the last published in-flight write ranges
+  and gap without taking the shared lock until the next publication.
 
 ## Verification
 
@@ -68,6 +71,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `heaps::tests::private_data_failure_rolls_back_card_and_pc_buffers` fails on
   this host with D3D12 SDK configuration error `0x887E0003` (environmental,
   unrelated to this change)
+- `host::flight_ranges::tests` — 3 tests passed
 
 Known gaps:
 

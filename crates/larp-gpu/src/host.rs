@@ -9685,34 +9685,13 @@ impl ReadSettle {
 /// (copies of windows) that long before they are let go.
 const SWEEP_SETTLE_MS: u64 = 5000;
 
-/// What the flights in the air may write ([`Line`]'s `written` and
-/// `by_copy`) as they were last changed, written under the line's lock
-/// ([`in_air_changed`]): the recording threads ask at every constant view,
-/// and do not wait for the line or for each other.
-#[allow(clippy::type_complexity)]
-static IN_AIR: std::sync::RwLock<(Vec<(usize, usize)>, Vec<(usize, usize, usize)>)> =
-    std::sync::RwLock::new((Vec::new(), Vec::new()));
-
-static IN_AIR_HULL: [std::sync::atomic::AtomicUsize; 2] =
-    [std::sync::atomic::AtomicUsize::new(usize::MAX), std::sync::atomic::AtomicUsize::new(0)];
-
-/// The line's `written` and `by_copy` are these now.
-fn in_air_changed(written: &[(usize, usize)], by_copy: &[(usize, usize, usize)]) {
-    let mut now = IN_AIR.write().unwrap_or_else(|e| e.into_inner());
-    now.0.clear();
-    now.0.extend_from_slice(written);
-    now.1.clear();
-    now.1.extend_from_slice(by_copy);
-    let (from, to) = written.iter().fold((usize::MAX, 0), |hull, span| (hull.0.min(span.0), hull.1.max(span.1)));
-    IN_AIR_HULL[0].store(from, Ordering::Release);
-    IN_AIR_HULL[1].store(to, Ordering::Release);
-}
+mod flight_ranges;
+use flight_ranges::publish as in_air_changed;
 
 /// Whether title memory `[from, to)` lies in what flights in the air may
 /// write (with [`late`]).
 pub(crate) fn flights_write(from: usize, to: usize) -> bool {
-    let [lowest, highest] = [&IN_AIR_HULL[0], &IN_AIR_HULL[1]].map(|bound| bound.load(Ordering::Acquire));
-    from < highest && lowest < to && touches(&IN_AIR.read().unwrap_or_else(|e| e.into_inner()).0, from, to)
+    flight_ranges::overlaps(from, to)
 }
 
 /// Whether what flights in the air may write of title memory `[from, to)`
@@ -9721,11 +9700,7 @@ pub(crate) fn flights_write(from: usize, to: usize) -> bool {
 /// lands in title memory only, so `copy`'s card side would not hold it).
 pub(crate) fn flights_write_only(copy: &crate::shadow::Shadow, from: usize, to: usize) -> bool {
     let owner = copy as *const crate::shadow::Shadow as usize;
-    let now = IN_AIR.read().unwrap_or_else(|e| e.into_inner());
-    now.1
-        .iter()
-        .filter(|&&(_, a, b)| a < to && from < b)
-        .all(|&(o, _, _)| o == owner)
+    flight_ranges::only(owner, from, to)
 }
 
 /// Whether a fill of upload memory (`Step::Fill`: a table's or a root
