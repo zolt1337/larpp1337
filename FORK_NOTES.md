@@ -55,6 +55,9 @@ Added in the latest pass over the tree:
 - `host`: cache in-flight range lookups per recording thread (#810). Constant
   views on a recording thread reuse the last published in-flight write ranges
   and gap without taking the shared lock until the next publication.
+- `draw`: skip unchanged table root writes after checking fills (#813). A
+  repeated bind of the same table with the same root keeps the bind cache
+  valid unless a fill or replacement actually changed it.
 
 ## Verification
 
@@ -72,6 +75,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   this host with D3D12 SDK configuration error `0x887E0003` (environmental,
   unrelated to this change)
 - `host::flight_ranges::tests` — 3 tests passed
+- `draw::tests::repeated_table_root_preserves_cache_only_without_refill_or_replacement` — passed
 
 Known gaps:
 

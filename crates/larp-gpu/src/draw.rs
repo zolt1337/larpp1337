@@ -5901,18 +5901,18 @@ impl State {
             changed = true;
         }
         let roots = self.roots(compute);
-        if !changed && roots.get(s) != Some(&Root::Table(handle)) {
-            changed = true;
+        // Check after consuming fill provenance: the same handle can name a
+        // freshly filled table. Only a genuinely unchanged root is redundant.
+        if !changed && roots.get(s) == Some(&Root::Table(handle)) {
+            return false;
         }
-        let replaced_view = matches!(roots.get(s), Some(Root::View(..)));
+        let replaced_view = matches!(roots.get(s), Some(&Root::View(..)));
         set(roots, slot, Root::Table(handle));
-        if changed {
-            self.bind_cache[ci].valid = false;
-            if replaced_view && let Some(frozen) = self.frozen.as_deref_mut() {
-                frozen.view_moved(compute);
-            }
+        self.bind_cache[ci].valid = false;
+        if replaced_view && let Some(frozen) = self.frozen.as_deref_mut() {
+            frozen.view_moved(compute);
         }
-        changed
+        true
     }
 
     pub(crate) fn set_view(&mut self, compute: bool, slot: u32, address: u64, size: u64) {
@@ -17829,6 +17829,29 @@ mod tests {
         assert_eq!(bound.vertex_count, 0);
         assert!(bound.index().is_none());
     }
+
+    #[test]
+    fn repeated_table_root_preserves_cache_only_without_refill_or_replacement() {
+        let mut state = State::default();
+        for compute in [false, true] {
+            let i = usize::from(compute);
+            state.set_table_noted(compute, 3, 100, Some(17));
+            state.bind_cache[i].valid = true;
+            state.table_slots[i][3].used = false;
+            state.set_table_noted(compute, 3, 100, None);
+            assert!(state.bind_cache[i].valid && state.table_slots[i][3].used);
+
+            state.table_slots[i][3].built.made = true;
+            state.set_table_noted(compute, 3, 100, Some(18));
+            assert!(!state.bind_cache[i].valid);
+            assert!(state.table_slots[i][3].built.prior && !state.table_slots[i][3].built.made);
+            state.set_view(compute, 3, 200, 64);
+            state.bind_cache[i].valid = true;
+            state.set_table_noted(compute, 3, 100, None);
+            assert!(!state.bind_cache[i].valid);
+            assert_eq!(state.roots(compute)[3], Root::Table(100));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -19407,6 +19430,7 @@ mod nvapi_views_tests {
         list.close();
         list.release();
     }
+
 }
 
 fn names_a_depth_or_its_stencil(words: &[u32; 10]) -> bool {
