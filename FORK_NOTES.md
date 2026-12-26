@@ -64,6 +64,10 @@ Added in the latest pass over the tree:
   with a 250 µs head start for large count backlogs. Dequeue stays FIFO, flush
   accounts for both active batches, and `LARP_REAP_ASSIST=0` disables the
   helper.
+- `draw`: apply the Vignette (Dark Edges) CB4 override on Moonshot PC bindless
+  pipelines (#1048). When the runtime vignette is off, PC bindless draws build
+  a per-draw patched CB4 bank with identity edge constants, and native PC
+  packing falls back so the override is honored.
 
 ## Verification
 
@@ -83,6 +87,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `host::flight_ranges::tests` — 3 tests passed
 - `draw::tests::repeated_table_root_preserves_cache_only_without_refill_or_replacement` — passed
 - `host::completion_reaper::tests` — 11 tests passed
+- `draw::pc_pass::tests::vignette_target_for_bank_matches_only_the_target_table_cbv` — passed
 
 Known gaps:
 
