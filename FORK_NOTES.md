@@ -76,6 +76,9 @@ Added in the latest pass over the tree:
 - `pacing`: make the saved Auto (VRR) frame pacing (`LARP_FRAME_PACING=auto`)
   cap shown frames just under the display refresh (#872). An explicit
   `LARP_FRAME_CAP` still wins.
+- `pager`: keep the Series S stream pool budget on 8 GB cards when frame
+  generation at 1440p or more is active (#885). Only a title pool already over
+  the 4000 MiB tier ceiling is lowered to the 3200 MiB FG ceiling.
 
 ## Verification
 
@@ -99,6 +102,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `pc_bindless::records::usage_tests` — 6 tests passed, plus
   `pc_bindless::tests::pc_bindless_list_pages_take_a_larger_free_room_once_their_share_is_full`
 - `pacing::tests` — 19 tests passed
+- `pager::tests::frame_generation_leaves_a_series_s_pool_on_an_eight_gb_card` — passed
 
 Known gaps:
 
