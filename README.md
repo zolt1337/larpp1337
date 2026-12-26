@@ -6,6 +6,8 @@ General-purpose Windows x64 compatibility and translation runtime for Xbox Serie
 
 > **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
 
+> **This is a personal fork** with extra performance and memory-management improvements on top of v0.9.0. See [FORK_NOTES.md](FORK_NOTES.md) for what is included and what has been tested.
+
 ## Installation
 
 Extract the package to a new folder on an NTFS drive and open

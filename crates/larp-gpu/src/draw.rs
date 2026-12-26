@@ -148,7 +148,7 @@ enum Root {
 }
 
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct VertexView {
     address: u64,
     size: u32,
@@ -156,7 +156,7 @@ pub(crate) struct VertexView {
 }
 
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct IndexView {
     address: u64,
     size: u32,
@@ -826,9 +826,12 @@ pub(crate) struct State {
     byte_views: ByteViewsCache,
     /// Per-list cache of single-table stage `Source::Own` scratch placements for
     /// standing tables whose stage strips shifts or must materialize byte views,
-    /// keyed by `(built_chunk, built_offset, table_plan_ptr)` -> `(chunk, offset, len)`.
+    /// keyed by `(built_chunk, built_offset, table_plan_ptr, records_hash)` ->
+    /// `(chunk, offset, len)`. `records_hash` covers the records the viewed
+    /// entries' views were made from, since an entry's word names its bytes'
+    /// place and not their length (issue #754).
     own_cache_list: u64,
-    own_table_cache: crate::host::FastMap<(usize, u64, usize), (usize, u64, usize)>,
+    own_table_cache: crate::host::FastMap<(usize, u64, usize, u64), (usize, u64, usize)>,
     /// The list ran and its dynamic slots were given back.
     tables_gone: bool,
     transient_tables: Option<Box<TransientTables>>,
@@ -1000,6 +1003,8 @@ impl ListViews {
 struct HostInputViews {
     vertex: [D3D12_VERTEX_BUFFER_VIEW; 32],
     vertex_count: u8,
+    // Non-null candidates in the CPU array, including any retained tail.
+    vertex_slots: u32,
     index_bound: bool,
     index: D3D12_INDEX_BUFFER_VIEW,
 }
@@ -1013,6 +1018,7 @@ impl Default for HostInputViews {
                 StrideInBytes: 0,
             }; 32],
             vertex_count: 0,
+            vertex_slots: 0,
             index_bound: false,
             index: D3D12_INDEX_BUFFER_VIEW::default(),
         }
@@ -1020,6 +1026,44 @@ impl Default for HostInputViews {
 }
 
 impl HostInputViews {
+    /// Rebuild only the prefix the old IA call would send. Gaps in a
+    /// sparse layout must still be null; slots beyond the prefix survive.
+    #[inline]
+    fn update_vertex(
+        &mut self,
+        slots: u32,
+        mut resolve: impl FnMut(usize) -> D3D12_VERTEX_BUFFER_VIEW,
+    ) -> Option<&[D3D12_VERTEX_BUFFER_VIEW]> {
+        let count = (u32::BITS - slots.leading_zeros()) as usize;
+        let mut changed = count > usize::from(self.vertex_count);
+        if count == 0 {
+            return None;
+        }
+        // Clear holes left by earlier layouts, even after clear() invalidates
+        // the binding count. Other gaps are already zero in the CPU array.
+        let prefix = u32::MAX >> slots.leading_zeros();
+        let mut visit = slots | (self.vertex_slots & prefix);
+        self.vertex_slots = (self.vertex_slots & !prefix) | slots;
+        while visit != 0 {
+            let i = visit.trailing_zeros() as usize;
+            visit &= visit - 1;
+            let old = &mut self.vertex[i];
+            let next = if slots & (1 << i) != 0 { resolve(i) } else { D3D12_VERTEX_BUFFER_VIEW::default() };
+            if old.BufferLocation != next.BufferLocation
+                || old.SizeInBytes != next.SizeInBytes
+                || old.StrideInBytes != next.StrideInBytes
+            {
+                *old = next;
+                changed = true;
+            }
+        }
+        if !changed {
+            return None;
+        }
+        self.vertex_count = count as u8;
+        Some(&self.vertex[..count])
+    }
+
     fn clear(&mut self) {
         self.vertex_count = 0;
         self.index_bound = false;
@@ -1037,7 +1081,7 @@ impl HostInputViews {
     }
 }
 
-#[inline]
+#[cfg(test)]
 fn vertex_views_match(
     bound: &[D3D12_VERTEX_BUFFER_VIEW],
     bound_count: u8,
@@ -5922,27 +5966,44 @@ impl State {
         }
     }
 
+    /// Preserve the recorded binding when the title replays identical views
+    /// or edits an unused slot. A different pipeline mask, refresh epoch,
+    /// frame or buffer generation still forces input_buffers to resolve it.
+    #[inline]
+    fn write_vertex_views(&mut self, start: u32, views: impl Iterator<Item = VertexView>) {
+        let active = self.input_vertex.map_or(0, |key| key.3);
+        for ((slot, old), view) in self.vertex.iter_mut().enumerate().skip(start as usize).zip(views) {
+            if *old != view {
+                *old = view;
+                if active & (1u32 << slot) != 0 {
+                    self.input_vertex = None;
+                }
+            }
+        }
+    }
+
     pub(crate) fn set_vertex_buffers(&mut self, start: u32, views: &[VertexView]) {
-        self.input_vertex = None;
         let start = (start as usize).min(self.vertex.len());
         let count = views.len().min(self.vertex.len() - start);
         if count != 0 {
             let end = start + count;
-            self.vertex[start..end].copy_from_slice(&views[..count]);
             self.vertex_end = self.vertex_end.max(end as u8);
+            self.write_vertex_views(start as u32, views[..count].iter().copied());
         }
     }
 
     pub(crate) fn clear_vertex_buffers(&mut self, start: u32, count: u32) {
-        self.input_vertex = None;
-        for slot in self.vertex.iter_mut().skip(start as usize).take(count as usize) {
-            *slot = VertexView::default();
-        }
+        let start = (start as usize).min(self.vertex.len());
+        let count = (count as usize).min(self.vertex.len() - start);
+        self.write_vertex_views(start as u32, std::iter::repeat_n(VertexView::default(), count));
     }
 
     pub(crate) fn set_index_buffer(&mut self, view: Option<&IndexView>) {
-        self.input_index = None;
-        self.index = view.copied().unwrap_or_default();
+        let next = view.copied().unwrap_or_default();
+        if self.index != next {
+            self.index = next;
+            self.input_index = None;
+        }
     }
 
     /// Render targets and depth, set on the host list at once.
@@ -6523,41 +6584,28 @@ impl State {
             // Whether every slot the layout reads got its host copy (one
             // without is asked again by the next draw).
             let mut whole = true;
-            let mut views = [D3D12_VERTEX_BUFFER_VIEW::default(); 32];
-            let mut count = 0;
-            for (slot, (view, &v)) in views.iter_mut().zip(&self.vertex).enumerate() {
-                if slots & 1 << slot == 0 {
-                    continue;
-                }
-                count = slot + 1;
+            let views = self.host_input.update_vertex(slots, |slot| {
+                let v = self.vertex[slot];
                 if v.address == 0 || v.size == 0 {
-                    continue;
+                    return D3D12_VERTEX_BUFFER_VIEW::default();
                 }
                 let Some(shadow) = self.memo.find(v.address, u64::from(v.size), Asker::Vertex) else {
                     whole = false;
-                    continue;
+                    return D3D12_VERTEX_BUFFER_VIEW::default();
                 };
                 shadow.refresh(list, v.address, u64::from(v.size), Ask::sized(Who::Vertex, u64::from(v.size)));
-                *view = D3D12_VERTEX_BUFFER_VIEW {
+                self.input_copies.push((false, shadow.clone(), v.address, u64::from(v.size)));
+                D3D12_VERTEX_BUFFER_VIEW {
                     BufferLocation: shadow.gpu(v.address),
                     SizeInBytes: v.size,
                     StrideInBytes: v.stride,
-                };
-                self.input_copies.push((false, shadow.clone(), v.address, u64::from(v.size)));
-            }
-            if count > 0
-                && !vertex_views_match(
-                    &self.host_input.vertex,
-                    self.host_input.vertex_count,
-                    &views[..count],
-                )
-            {
+                }
+            });
+            if let Some(views) = views {
                 // SAFETY: an open list; the views name live host buffers.
                 unsafe {
-                    list.list().IASetVertexBuffers(0, Some(&views[..count]));
+                    list.list().IASetVertexBuffers(0, Some(views));
                 }
-                self.host_input.vertex[..count].copy_from_slice(&views[..count]);
-                self.host_input.vertex_count = count as u8;
             }
             if whole {
                 self.input_vertex = Some(vertex_key);
@@ -10912,7 +10960,7 @@ impl State {
         }
         let single_table_stage = plan.tables.len() == 1;
         let use_provenance = crate::perf_flags::store_provenance();
-        let mut last_own_cache_key: Option<(usize, u64, usize)> = None;
+        let mut last_own_cache_key: Option<(usize, u64, usize, u64)> = None;
         for table_plan in &plan.tables {
             let slot = table_plan.slot;
             let writes = TableWrites::from_plan(table_plan, use_provenance);
@@ -11058,7 +11106,21 @@ impl State {
                 && !viewed.iter().any(|&(k, kind)| writes.at(k, kind) == Some(true))
                 && picks.is_empty()
                 && reach as usize <= len)
-                .then_some((b_chunk, b_offset, table_plan_ptr));
+                .then(|| {
+                    // An entry's word names its bytes' place, not their length:
+                    // tell cached copies apart by the records their views are made from.
+                    let records = viewed
+                        .iter()
+                        .filter_map(|&(k, _)| {
+                            let idx = usize::from(*built.at.get(k as usize)?).checked_sub(1)?;
+                            built.records.get(idx).copied().flatten()
+                        })
+                        .flat_map(|words| words.into_iter())
+                        .fold(0u64, |hash, word| {
+                            (hash.rotate_left(23) ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                        });
+                    (b_chunk, b_offset, table_plan_ptr, records)
+                });
             if !strip_shifts && twins.is_empty() && viewed.is_empty() && reach as usize <= len {
                 recycle_viewed(viewed);
                 starts.push(Placed { slot, source: Source::Table(at), len, chunk: b_chunk, offset: b_offset, gpu: b_gpu, room: b_room });
@@ -17653,6 +17715,92 @@ mod tests {
                 }
                 old[r.clone()].copy_from_slice(&new[r]);
                 assert_eq!(old, new);
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_input_writes_only_invalidate_views_read_by_the_recorded_layout() {
+        let mut state = State::default();
+        let v = VertexView { address: 4096, size: 64, stride: 16 };
+        let index = IndexView { address: 8192, size: 128, format: 57 };
+        state.set_vertex_buffers(30, &[v, v]);
+        state.set_index_buffer(Some(&index));
+        let vertex_key = Some(((1, 2), 3, 4, 1 << 31));
+        let index_key = Some(((1, 2), 3, 4, 0));
+        state.input_vertex = vertex_key;
+        state.input_index = index_key;
+        state.set_vertex_buffers(31, &[v, v]);
+        state.set_index_buffer(Some(&index));
+        state.clear_vertex_buffers(30, 1);
+        assert_eq!(state.vertex[30], VertexView::default());
+        assert_eq!(state.input_vertex, vertex_key);
+        assert_eq!(state.input_index, index_key);
+        for next in [
+            VertexView { stride: 32, ..v }, VertexView { size: 96, ..v }, VertexView { address: 4097, ..v },
+        ] {
+            state.set_vertex_buffers(31, &[next]);
+            assert_eq!(state.input_vertex, None);
+            state.set_vertex_buffers(31, &[v]);
+            state.input_vertex = vertex_key;
+        }
+        state.clear_vertex_buffers(31, 2);
+        assert_eq!(state.input_vertex, None);
+        assert_eq!(state.input_index, index_key);
+        state.set_index_buffer(Some(&IndexView { format: 42, ..index }));
+        assert_eq!(state.input_index, None);
+        state.input_index = index_key;
+        state.set_index_buffer(None);
+        assert_eq!(state.input_index, None);
+    }
+
+    #[test]
+    fn in_place_vertex_updates_match_full_array_rebuild() {
+        let mut old = HostInputViews::default();
+        let mut new = HostInputViews::default();
+        let mut seed = 0x42u32;
+        for i in 0..4096 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            if i % 31 == 0 {
+                old.clear();
+                new.clear();
+            }
+            let mask = [0, 1, 0b101, 0x80000001, u32::MAX, seed, seed & 15][i % 7];
+            let view = |slot: usize| {
+                if (slot + i) % 5 == 0 {
+                    return D3D12_VERTEX_BUFFER_VIEW::default();
+                }
+                D3D12_VERTEX_BUFFER_VIEW {
+                    BufferLocation: 256 * (slot as u64 + 1),
+                    SizeInBytes: 64 + (i % 3) as u32,
+                    StrideInBytes: 4 + (i % 2) as u32,
+                }
+            };
+            for _ in 0..2 {
+                let mut full = [D3D12_VERTEX_BUFFER_VIEW::default(); 32];
+                let mut count = 0;
+                for (slot, dst) in full.iter_mut().enumerate() {
+                    if mask & (1 << slot) != 0 {
+                        *dst = view(slot);
+                        count = slot + 1;
+                    }
+                }
+                let emit = count != 0 && !vertex_views_match(&old.vertex, old.vertex_count, &full[..count]);
+                let mut seen = 0u32;
+                let got = new.update_vertex(mask, |slot| {
+                    seen |= 1 << slot;
+                    view(slot)
+                });
+                assert_eq!(seen, mask);
+                assert_eq!(got.is_some(), emit);
+                if let Some(sent) = got {
+                    assert_eq!(sent.len(), count);
+                    assert!(vertex_views_match(&full, count as u8, sent));
+                    old.vertex[..count].copy_from_slice(&full[..count]);
+                    old.vertex_count = count as u8;
+                }
+                assert_eq!(new.vertex_count, old.vertex_count);
+                assert!(vertex_views_match(&new.vertex, 32, &old.vertex));
             }
         }
     }

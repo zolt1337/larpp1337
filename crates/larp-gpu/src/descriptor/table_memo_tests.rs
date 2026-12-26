@@ -2777,3 +2777,54 @@ fn table_reuse_v3_has_packed_shifts_parity_and_inline_list_views_cache() {
     assert_eq!(state.list_view_get(0x100, 1), None);
     assert_eq!(state.list_view_get(0x100, 6), None);
 }
+
+/// Issue #754: a table refilled in place with a buffer view of another length
+/// (same address, same `bytes_word`) must not reuse the cached stage copy that
+/// holds a view of the old length. `own_table_cache` is keyed by the records
+/// the views were made from.
+#[test]
+#[ignore = "requires D3D12"]
+fn a_table_filled_again_gets_a_view_of_the_new_length() {
+    let (heap, _) = crate::shadow::copy_memo_precedence_tests::fed_heap().expect("the fed heap");
+    let rig = Rig::new(false);
+    // Two raw buffer views at one address: 256 bytes and 64 bytes.
+    for (n, words) in [64, 16].into_iter().enumerate() {
+        let resource = [1, 0, 0, 0, 256, 0, 1, 1 | 1 << 16, 0, 1, 0, 1, 0, 0];
+        let at = heap + 0x400;
+        let desc = [39, 1, 0x1688, 0, 0, 0, words, 0, 1, 0, at as u32, (at >> 32) as u32, 0, 0, 0, 0];
+        crate::descriptor::create_placed_srv(std::ptr::null_mut(), &resource, &desc, rig.handle(8 + n as u64));
+    }
+    // A stage that takes entry 0 of its one table as a view's slot.
+    let mut stage = stage_reading(vec![Some(ResourceType::Srv)], vec![1]);
+    stage.0.tables[0].slot_bits = vec![1];
+    let mut r = Recorder::new(&rig);
+    // Fill the same table with the first view, then with the second, and bind the stage after each.
+    let slots = [8, 9].map(|n| {
+        // SAFETY: two records of the rig's own table, which nothing else reads now.
+        unsafe { std::ptr::copy(rig.handle(n) as *const [u8; 32], rig.handle(0) as *mut [u8; 32], 1) };
+        r.state.set_table_noted(false, 0, rig.table(), Some(FOUR_VIEWS.as_ptr() as u64));
+        let (mut words, mut starts, mut selected) = (vec![], vec![], vec![]);
+        let (mut made, mut flat, mut tables) = (vec![], vec![], vec![]);
+        let viewed = r
+            .state
+            .stage_lists(
+                &r.list,
+                StageListInputs::for_test(&stage.1, &stage.0),
+                &stage.0,
+                false,
+                &mut made,
+                &mut flat,
+                &mut tables,
+                (&mut words, &mut starts, &mut selected),
+            )
+            .expect("stage list");
+        assert!(viewed.is_some(), "the stage takes entry 0 as a view's slot");
+        assert!(
+            matches!(starts[0].source, Source::Own(_)),
+            "each fill stages its own copy instead of reusing the other length's"
+        );
+        scratch_words(&r.list, starts[0].chunk, starts[0].offset, 1)[0] & 0x1FFF_FFFF
+    });
+    r.end();
+    assert_ne!(slots[0], slots[1], "the 64-byte view was given the slot of the 256-byte view");
+}
