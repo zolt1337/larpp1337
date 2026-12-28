@@ -232,6 +232,11 @@ Added in the latest pass over the tree:
   quality-row cull values become `NEVER_CULL` and the title's own values are
   restored when the pane returns to half rate.
 
+- `rt`: skip the screen-space fallback for opaque reflections under Ray
+  Reconstruction when `LARP_RR_REFLECTION_CUT` is on (#1136). The title's
+  screen-space pick at `0x3592879` is patched to always decline the march, so
+  those reflections are traced instead of reusing pieces of the last picture.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -341,6 +346,9 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp-hle` `--lib rtultra` — 35 passed, including
   `a_pane_at_full_rate_culls_no_ray_in_any_row_and_gets_its_stock_culls_back_when_it_stops`
   (#1135).
+- `larp-hle` `--lib rtultra` — 36 passed, including
+  `reflections_leave_out_the_last_picture_only_with_the_cut_under_ray_reconstruction`
+  (#1136).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
