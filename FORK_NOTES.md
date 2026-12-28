@@ -275,6 +275,50 @@ Added in the latest pass over the tree:
   before and after the copy (no CPU wait), so a repeated clear of the target
   cannot overwrite rows of the photo while it is being read back.
 
+- `dlss-nr` / `streamline`: probe `bin/` subdirectories for the native root
+  layout (`<root>\larp.exe`) (#1233, #1283). DLSS 5 NR models in
+  `<root>\bin\dlssnr\{fp8,fp16,standard}`, `bin\streamline`, `bin\dlss`,
+  `bin\sm86`, and `bin\dlssnr` model lookup are found by settings-core and
+  the startup probe without overrides, while direct `<exe_dir>` paths keep
+  precedence.
+
+- `native`: wire the first-person FOV camera handoff hook in `larp_runtime`
+  (#1282, follows #1240). The build-1.0.2.1 hook now installs after the
+  baked selectors and before title threads start, and restores execute-read
+  protection on the redirected call page (covered by a Windows test).
+
+- `order-ring`: pin `cmpxchg16b` registers so the ring pointer can never be
+  assigned `rbx` (#1250). Prevents `load16` from replacing its own address
+  with `new_lo` and crashing on a zero pointer.
+
+- `mods`: load standalone `.asi` plugins placed in `plugins\` or
+  `bin\plugins\` when no XInput plugin host (VISE) or `LARP_PLUGIN_HOST`
+  owns them (#1229). Covers both classic `bin\larp.exe` and native root
+  layouts; `vise-*`/`vise_*` plugins and sidecars are left alone.
+
+- `weather`: stop gating the watchdog on save cheat flag `0x7F0_28B3` and
+  rely only on displayed clock advancement in both hosted and native
+  watchdogs (#1182, fixes weather locks sticking when cheats were active).
+
+- `overlay`: `LARP_PERF_OVERLAY_KEY` makes the performance panel toggle
+  configurable (`F1`-`F24`, named keys, numpad, or hex VK; `off` disables)
+  (#1227). Documented in `docs/environment-variables.md`.
+
+- `display`: add `3840x1080` (32:9) to accepted resolution presets across
+  the runtime, in-game UI, launcher whitelist, and settings-core copies
+  (#1226).
+
+- `window`: honour `LARP_MONITOR` for the initial title window placement
+  (centred/fitted on the chosen monitor's work area) and the first
+  borderless entry, while later manual Alt+Enter toggles follow the
+  monitor the window is currently on (#1225). Documented in
+  `docs/environment-variables.md`.
+
+- `launcher`: clarify in the native preflight ReBAR advisory that Windows
+  10 does not expose D3D12 `OPTIONS16` GPU upload heaps even with ReBAR
+  enabled, and point Windows 11 users at the BIOS/driver requirement
+  instead (#1235).
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -415,6 +459,18 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   running (`Steam reopened`). `native_setup::tests::source_files_uses_microsoft_game_config_executable_name`
   also failed on a Windows filename-case expectation unrelated to branding.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
+- v1.0 batch (#1233, #1283, #1282, #1250, #1229, #1182, #1227, #1226, #1225,
+  #1235): `larp-settings-core` 18 + 47 tests passed; `larp-hle` `settings::boot`
+  27 tests, `lifecycle` 7, `settings::overlay` 57 passed; `larp` `first_person_fov`
+  11 and `weather::tests` 12 plus `standalone_asi_in_bin_plugins_...` passed;
+  `larp-gpu` `overlay::perf` 4, `nr::` 11, `monitor::` 2 passed; launcher
+  `native_preflight` test passed; `cargo test -p larp -p larp-gpu -p larp-game
+  -p larp-ingame-ui -p larp-hle --no-run --features larp-formats/bcpack` and
+  launcher `cargo check -p larp-launcher -p larp-settings -p larp-settings-core`
+  passed. `larp-hle` `gameinput` had one pre-existing failure on unmodified
+  HEAD: `modules::gameinput::overlay::tests::start_held_while_the_chord_is_turned_off_is_released_and_never_sticks`
+  ("RB reaches the chord row's tab"). GPU/in-game tests still cannot run on this
+  host (no D3D12 device; `0x887E0003`).
 
 Known gaps:
 

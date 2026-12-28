@@ -31,6 +31,7 @@ pub const RESOLUTION_WHITELIST: &[&str] = &[
     "2560x1440",
     "2560x1600",
     "3440x1440",
+    "3840x1080",
     "3840x1600",
     "3840x2160",
     "5120x1440",
@@ -2687,6 +2688,7 @@ mod tests {
         assert!(RESOLUTION_WHITELIST.contains(&"1920x1200"));
         assert!(RESOLUTION_WHITELIST.contains(&"2560x1080"));
         assert!(RESOLUTION_WHITELIST.contains(&"2560x1600"));
+        assert!(RESOLUTION_WHITELIST.contains(&"3840x1080"));
         // Native 16:10 passes through on Series X and clamps to 16:9 on Series S (engine 81990ae).
         assert_eq!(clamp_match_monitor("1920x1200", false), "1920x1200");
         assert_eq!(clamp_match_monitor("2560x1600", false), "2560x1600");
@@ -2695,8 +2697,10 @@ mod tests {
         assert_eq!(clamp_match_monitor("2880x1800", false), "2560x1440");
         assert_eq!(clamp_match_monitor("3840x2400", false), "3840x2160");
         assert_eq!(clamp_match_monitor("2560x1080", false), "2560x1080");
+        assert_eq!(clamp_match_monitor("3840x1080", false), "3840x1080");
         // Ultrawide must NEVER leak onto Series S!
         assert_eq!(clamp_match_monitor("3440x1440", true), "2560x1440");
+        assert_eq!(clamp_match_monitor("3840x1080", true), "1920x1080");
         assert_eq!(clamp_match_monitor("2560x1080", true), "1920x1080");
         for series_s in [false, true] {
             assert_eq!(clamp_match_monitor("1366x768", series_s), "1280x720");

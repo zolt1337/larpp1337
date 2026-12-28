@@ -366,14 +366,21 @@ fn nvidia_arch() -> NvidiaArch {
     }
 }
 
-/// The `bin/dlssnr` folder holding the model of `build` (`fp8` or `fp16`).
+/// The `bin/dlssnr` folder holding the model of `build` (`fp8` or `fp16`),
+/// supporting both classic `<root>/bin/larp.exe` (`<exe_dir>/dlssnr`) and
+/// native v0.9+ `<root>/larp.exe` (`<exe_dir>/bin/dlssnr`).
 pub fn nr_model_dir(exe_dir: &Path, build: &str) -> Option<PathBuf> {
-    let root = exe_dir.join("dlssnr");
     let folders: &[&str] = if build == "fp16" { &["fp16", "standard"] } else { &[build] };
-    folders
-        .iter()
-        .map(|folder| root.join(folder))
-        .find(|dir| dir.join(NR_DLL).is_file())
+    for root in [exe_dir.join("dlssnr"), exe_dir.join("bin").join("dlssnr")] {
+        if let Some(found) = folders
+            .iter()
+            .map(|folder| root.join(folder))
+            .find(|dir| dir.join(NR_DLL).is_file())
+        {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// Environment the startup applies so the runtime starts with what the pipeline resolved: the
@@ -730,6 +737,26 @@ mod tests {
         assert!(named.contains(&("LARP_DLSS_NR_BUILD", "fp16".to_owned())), "{named:?}");
     }
 
+    #[test]
+    fn nr_model_dir_finds_native_bin_dlssnr_and_prefers_direct_when_both_exist() {
+        let root = temp_dir("nr-native-bin");
+        let bin_fp8 = root.join("bin").join("dlssnr").join("fp8");
+        std::fs::create_dir_all(&bin_fp8).expect("bin fp8");
+        std::fs::write(bin_fp8.join("nvngx_dlssnr.dll"), b"").expect("dll");
+        assert_eq!(nr_model_dir(&root, "fp8"), Some(bin_fp8.clone()));
+
+        let bin_std = root.join("bin").join("dlssnr").join("standard");
+        std::fs::create_dir_all(&bin_std).expect("bin std");
+        std::fs::write(bin_std.join("nvngx_dlssnr.dll"), b"").expect("dll");
+        assert_eq!(nr_model_dir(&root, "fp16"), Some(bin_std));
+
+        // Direct `<exe_dir>/dlssnr/fp8` takes precedence over `<exe_dir>/bin/dlssnr/fp8`.
+        let direct_fp8 = root.join("dlssnr").join("fp8");
+        std::fs::create_dir_all(&direct_fp8).expect("direct fp8");
+        std::fs::write(direct_fp8.join("nvngx_dlssnr.dll"), b"").expect("dll");
+        assert_eq!(nr_model_dir(&root, "fp8"), Some(direct_fp8));
+    }
+
     fn env_of(effective: &EffectivePipeline) -> Vec<(&'static str, String)> {
         pipeline_env(effective, Path::new("."), None)
     }
@@ -1034,5 +1061,59 @@ mod tests {
         let env = pipeline_env(&effective, Path::new("."), None);
         assert!(env.contains(&("LARP_FRAME_WARP", "on".to_owned())), "{env:?}");
         assert!(env.contains(&("LARP_REFLEX", "on".to_owned())), "{env:?}");
+    }
+
+    #[test]
+    fn native_root_layout_resolves_dlss5_nr_fp16_fp8_and_model_dir_under_bin() {
+        let root = temp_dir("native-nr-root");
+        let bin_fp16 = root.join("bin").join("dlssnr").join("fp16");
+        let bin_std = root.join("bin").join("dlssnr").join("standard");
+        let bin_fp8 = root.join("bin").join("dlssnr").join("fp8");
+        let direct_fp16 = root.join("dlssnr").join("fp16");
+        for dir in [&bin_fp16, &bin_std, &bin_fp8, &direct_fp16] {
+            std::fs::create_dir_all(dir).expect("dir");
+        }
+        assert_eq!(nr_model_dir(&root, "fp16"), None);
+        assert_eq!(nr_model_dir(&root, "fp8"), None);
+
+        std::fs::write(bin_std.join(NR_DLL), b"").expect("standard dll");
+        assert_eq!(nr_model_dir(&root, "fp16").as_deref(), Some(bin_std.as_path()));
+
+        std::fs::write(bin_fp16.join(NR_DLL), b"").expect("fp16 dll");
+        assert_eq!(nr_model_dir(&root, "fp16").as_deref(), Some(bin_fp16.as_path()));
+
+        let ada = larp_gpu::sysprobe::DisplayFacts {
+            vendor_id: 0x10DE,
+            dedicated_vram: 16 << 30,
+            nvidia_gen: Some(larp_gpu::sysprobe::NvidiaGen::Ada),
+            hdr_capable: Some(true),
+            vrr_capable: Some(true),
+        };
+        let caps = hardware_probe_caps(
+            &root,
+            Some(ada),
+            || NvidiaArch::Ada40,
+            true,
+            None,
+            None,
+            None,
+            None,
+            Some(144),
+        );
+        assert!(caps.has_dlss5_fp16 && !caps.has_dlss5_fp8);
+        let doc = LmbDoc::parse("[graphics]\nupscaler = \"dlss\"\ndlss_nr = true\ndlss_nr_build = \"fp16\"\n");
+        let effective = resolve_pipeline(&PipelineIntent::from_lmb(&doc), &caps);
+        assert_eq!(effective.dlss5_nr.effective, "fp16");
+        assert!(!matches!(effective.dlss5_nr.status, FeatureStatus::Blocked { .. }));
+        let env = pipeline_env(&effective, &root, None);
+        assert!(!env.iter().any(|(k, _)| *k == "LARP_DLSS_NR"), "{env:?}");
+        assert!(env.contains(&("LARP_DLSS_NR_BUILD", "fp16".to_owned())), "{env:?}");
+        assert!(env.contains(&("LARP_DLSS_NR_DIR", bin_fp16.display().to_string())), "{env:?}");
+
+        std::fs::write(bin_fp8.join(NR_DLL), b"").expect("fp8 dll");
+        assert_eq!(nr_model_dir(&root, "fp8").as_deref(), Some(bin_fp8.as_path()));
+
+        std::fs::write(direct_fp16.join(NR_DLL), b"").expect("direct fp16 dll");
+        assert_eq!(nr_model_dir(&root, "fp16").as_deref(), Some(direct_fp16.as_path()));
     }
 }

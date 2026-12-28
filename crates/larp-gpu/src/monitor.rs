@@ -11,13 +11,15 @@ use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW};
 use windows::core::BOOL;
 
-/// A monitor: its device name, desktop rect, physical pixel mode, and primary flag.
+/// A monitor: its device name, desktop rect, work area, physical pixel mode, primary flag, and Win32 handle.
 #[derive(Clone, Debug)]
 pub(crate) struct Monitor {
     pub(crate) device: String,
     pub(crate) area: RECT,
+    pub(crate) work_area: RECT,
     pub(crate) physical: (u32, u32),
     pub(crate) primary: bool,
+    pub(crate) hmonitor: isize,
 }
 
 fn physical_size_for_device(device_utf16: &[u16], fallback: RECT) -> (u32, u32) {
@@ -64,8 +66,10 @@ fn all() -> Vec<Monitor> {
             list.push(Monitor {
                 device: String::from_utf16_lossy(&info.szDevice[..len]),
                 area,
+                work_area: info.monitorInfo.rcWork,
                 physical,
                 primary: info.monitorInfo.dwFlags & 1 != 0,
+                hmonitor: monitor.0 as isize,
             });
         }
         BOOL(1)
@@ -113,6 +117,16 @@ pub(crate) fn chosen() -> Option<&'static Monitor> {
             found
         })
         .as_ref()
+}
+
+/// Work area `(left, top, right, bottom)` of the monitor chosen via `LARP_MONITOR`, if any.
+pub fn chosen_work_area() -> Option<(i32, i32, i32, i32)> {
+    chosen().map(|m| (m.work_area.left, m.work_area.top, m.work_area.right, m.work_area.bottom))
+}
+
+/// Win32 handle and full desktop rectangle of the monitor chosen via `LARP_MONITOR`, if any.
+pub(crate) fn chosen_target() -> Option<(HMONITOR, RECT)> {
+    chosen().map(|m| (HMONITOR(m.hmonitor as *mut std::ffi::c_void), m.area))
 }
 
 /// Physical pixel resolution `(width, height)` of the chosen monitor (or primary),
@@ -194,11 +208,14 @@ mod tests {
     use super::*;
 
     fn mk(device: &str, primary: bool, physical: (u32, u32)) -> Monitor {
+        let rect = RECT { left: 0, top: 0, right: physical.0 as i32, bottom: physical.1 as i32 };
         Monitor {
             device: device.to_owned(),
-            area: RECT { left: 0, top: 0, right: physical.0 as i32, bottom: physical.1 as i32 },
+            area: rect,
+            work_area: rect,
             physical,
             primary,
+            hmonitor: 0,
         }
     }
 

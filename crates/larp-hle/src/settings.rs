@@ -2849,6 +2849,7 @@ mod tests {
         let res = SETTINGS.iter().find(|s| s.key == "resolution").unwrap();
         for (name, expected) in [
             ("3840x1600", (3840, 1600)),
+            ("3840x1080", (3840, 1080)),
             ("2560x1080", (2560, 1080)),
             ("2560x1600", (2560, 1600)),
             ("1920x1200", (1920, 1200)),

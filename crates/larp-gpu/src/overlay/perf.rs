@@ -147,7 +147,78 @@ pub fn toggle_classic_pinned() {
     set_size(if pinned { Size::Medium } else { Size::Off });
 }
 
-/// F9 seen held or not (by the title's input or by [`poll_key`]): a press shows the next size.
+/// Default virtual-key code for the performance overlay toggle (`VK_F9`).
+pub const DEFAULT_HOTKEY_VK: u8 = 0x78;
+
+/// Parses `LARP_PERF_OVERLAY_KEY` into a Win32 virtual-key code (`Some(vk)`),
+/// `None` when disabled (`off` / `none` / `disabled` / `0`), or `Err(())` when
+/// unrecognized.
+pub fn parse_hotkey(raw: &str) -> Result<Option<u8>, ()> {
+    let s = raw.trim().to_ascii_lowercase();
+    match s.as_str() {
+        "" | "default" => Ok(Some(DEFAULT_HOTKEY_VK)),
+        "off" | "none" | "disabled" | "0" => Ok(None),
+        "insert" | "ins" => Ok(Some(0x2D)),
+        "delete" | "del" => Ok(Some(0x2E)),
+        "home" => Ok(Some(0x24)),
+        "end" => Ok(Some(0x23)),
+        "pageup" | "pgup" => Ok(Some(0x21)),
+        "pagedown" | "pgdn" => Ok(Some(0x22)),
+        "scrolllock" | "scroll_lock" | "scroll" => Ok(Some(0x91)),
+        "pause" => Ok(Some(0x13)),
+        "printscreen" | "prtsc" => Ok(Some(0x2C)),
+        "multiply" | "num*" => Ok(Some(0x6A)),
+        "add" | "num+" => Ok(Some(0x6B)),
+        "subtract" | "num-" => Ok(Some(0x6D)),
+        "divide" | "num/" => Ok(Some(0x6F)),
+        "tilde" | "grave" | "`" => Ok(Some(0xC0)),
+        _ => {
+            if let Some(n) = s.strip_prefix('f')
+                && let Ok(num) = n.parse::<u8>()
+                && (1..=24).contains(&num)
+            {
+                return Ok(Some(0x70 + (num - 1)));
+            }
+            if let Some(n) = s.strip_prefix("num")
+                && let Ok(num) = n.parse::<u8>()
+                && (0..=9).contains(&num)
+            {
+                return Ok(Some(0x60 + num));
+            }
+            if let Some(hex) = s.strip_prefix("0x")
+                && let Ok(vk) = u8::from_str_radix(hex, 16)
+                && (0x01..=0xFE).contains(&vk)
+                && !matches!(vk, 0x10 | 0xA0 | 0xA1)
+            {
+                return Ok(Some(vk));
+            }
+            Err(())
+        }
+    }
+}
+
+/// Configured virtual-key code for the performance overlay toggle
+/// (`LARP_PERF_OVERLAY_KEY`), defaulting to `F9` (`0x78`). Returns `None` when
+/// disabled via `off`/`none`/`disabled`/`0`.
+pub fn hotkey() -> Option<u8> {
+    static HOTKEY: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
+    *HOTKEY.get_or_init(|| match std::env::var("LARP_PERF_OVERLAY_KEY") {
+        Err(_) => Some(DEFAULT_HOTKEY_VK),
+        Ok(raw) => match parse_hotkey(&raw) {
+            Ok(vk) => vk,
+            Err(()) => {
+                tracing::warn!(
+                    value = %raw,
+                    "LARP_PERF_OVERLAY_KEY: unrecognized key name or VK code; falling back to F9"
+                );
+                Some(DEFAULT_HOTKEY_VK)
+            }
+        },
+    })
+}
+
+/// The performance overlay hotkey seen held or not (by the title's input or by
+/// [`poll_key`]): a press shows the next size.
 #[inline(never)]
 pub fn key(held: bool, shift: bool) {
     if HELD.swap(held, Ordering::AcqRel) == held || !held || bench() || super::ingame::bench() {
@@ -193,8 +264,10 @@ fn poll_key() {
     if ours {
         // SAFETY: as above.
         let down = |vk| unsafe { GetAsyncKeyState(vk) < 0 };
-        let held = down(0x78);
-        key(held, held && [0x10, 0xA0, 0xA1].into_iter().any(down));
+        if let Some(vk) = hotkey() {
+            let held = down(i32::from(vk));
+            key(held, held && [0x10, 0xA0, 0xA1].into_iter().any(down));
+        }
         if !bench() {
             crate::hdrshot::key_state(down(0x7A));
         }
@@ -748,6 +821,43 @@ mod sampler {
                 ));
             }
             Panel { columns: COLUMNS, rows }
+        }
+    }
+}
+
+#[cfg(test)]
+mod hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn parse_hotkey_accepts_defaults_disable_named_function_numpad_and_hex() {
+        assert_eq!(parse_hotkey(""), Ok(Some(DEFAULT_HOTKEY_VK)));
+        assert_eq!(parse_hotkey("  default "), Ok(Some(DEFAULT_HOTKEY_VK)));
+        for off in ["off", "NONE", " disabled ", "0"] {
+            assert_eq!(parse_hotkey(off), Ok(None), "{off}");
+        }
+        assert_eq!(parse_hotkey("F1"), Ok(Some(0x70)));
+        assert_eq!(parse_hotkey("f9"), Ok(Some(0x78)));
+        assert_eq!(parse_hotkey("f12"), Ok(Some(0x7B)));
+        assert_eq!(parse_hotkey("F24"), Ok(Some(0x87)));
+        assert_eq!(parse_hotkey("home"), Ok(Some(0x24)));
+        assert_eq!(parse_hotkey("insert"), Ok(Some(0x2D)));
+        assert_eq!(parse_hotkey("scroll_lock"), Ok(Some(0x91)));
+        assert_eq!(parse_hotkey("num5"), Ok(Some(0x65)));
+        assert_eq!(parse_hotkey("num*"), Ok(Some(0x6A)));
+        assert_eq!(parse_hotkey("tilde"), Ok(Some(0xC0)));
+        assert_eq!(parse_hotkey("0x79"), Ok(Some(0x79)));
+        assert_eq!(parse_hotkey("0x01"), Ok(Some(0x01)));
+        assert_eq!(parse_hotkey("0xFE"), Ok(Some(0xFE)));
+    }
+
+    #[test]
+    fn parse_hotkey_rejects_invalid_and_out_of_range_values() {
+        for bad in [
+            "f0", "f25", "num10", "0x00", "0x10", "0xA0", "0xA1", "0xFF", "0x100", "0xZZ",
+            "invalid", "f", "0x",
+        ] {
+            assert_eq!(parse_hotkey(bad), Err(()), "{bad}");
         }
     }
 }

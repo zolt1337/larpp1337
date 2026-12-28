@@ -685,14 +685,23 @@ fn bug_bundle_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
-/// The performance panel's key, F9 (`larp_gpu::overlay::perf`): each
-/// press shows the next size or hides the panel.
-/// The title is not given the key.
-fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
-    const F9: u8 = 0x78;
-    let held = keys.iter().any(|k| k.virtual_key == F9);
-    larp_gpu::overlay::perf::key(held, held && overlay::shift_held(&keys));
-    keys.retain(|k| k.virtual_key != F9);
+/// The performance panel's key (default F9, configurable via `LARP_PERF_OVERLAY_KEY`):
+/// each press shows the next size or hides the panel. The title is not given the key.
+fn perf_key(keys: Vec<KeyState>) -> Vec<KeyState> {
+    perf_key_with(keys, larp_gpu::overlay::perf::hotkey(), larp_gpu::overlay::perf::key)
+}
+
+fn perf_key_with(
+    mut keys: Vec<KeyState>,
+    hotkey: Option<u8>,
+    mut report: impl FnMut(bool, bool),
+) -> Vec<KeyState> {
+    let Some(vk) = hotkey else {
+        return keys;
+    };
+    let held = keys.iter().any(|k| k.virtual_key == vk);
+    report(held, held && overlay::shift_held(&keys));
+    keys.retain(|k| k.virtual_key != vk);
     keys
 }
 
@@ -3287,5 +3296,31 @@ mod bench_lock_tests {
         assert_ne!(stand_in.buttons, 0);
         assert_eq!(stand_in.left_y, 1.0);
         assert!(title_keys.len() < held.len());
+    }
+
+    #[test]
+    fn perf_key_respects_custom_and_disabled_hotkey() {
+        let mk = |virtual_key| KeyState { scan_code: 0, code_point: 0, virtual_key, dead_key: false };
+        let f9 = 0x78;
+        let home = 0x24;
+        let shift = 0x10;
+
+        // Custom hotkey (Home) with Shift: Home is swallowed, F9 passes through to title.
+        let mut seen = Vec::new();
+        let remaining = perf_key_with(vec![mk(home), mk(shift), mk(f9)], Some(home), |h, s| {
+            seen.push((h, s));
+        });
+        assert_eq!(seen, [(true, true)]);
+        let vks: Vec<u8> = remaining.into_iter().map(|k| k.virtual_key).collect();
+        assert_eq!(vks, [shift, f9]);
+
+        // Disabled hotkey (`None`): F9 passes straight through and callback is not invoked.
+        let mut seen_disabled = Vec::new();
+        let remaining = perf_key_with(vec![mk(f9), mk(b'W')], None, |h, s| {
+            seen_disabled.push((h, s));
+        });
+        assert!(seen_disabled.is_empty());
+        let vks: Vec<u8> = remaining.into_iter().map(|k| k.virtual_key).collect();
+        assert_eq!(vks, [f9, b'W']);
     }
 }

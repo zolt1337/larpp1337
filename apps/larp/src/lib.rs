@@ -18,6 +18,7 @@ mod constant_uploads;
 mod copyback;
 mod direct;
 mod cpu_guard;
+mod first_person_fov;
 #[path = "native/char_graph.rs"]
 mod char_graph;
 #[path = "native/heap_events.rs"]

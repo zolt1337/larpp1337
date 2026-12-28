@@ -199,7 +199,7 @@ fn supported(hash: &str) -> bool {
 ///
 /// # Safety
 /// `base` is the mapped title image identified by `hash`, still idle.
-pub(super) unsafe fn install(hash: &str, base: usize) {
+pub(crate) unsafe fn install(hash: &str, base: usize) {
     if base == 0 || !supported(hash) {
         return;
     }
@@ -436,5 +436,59 @@ mod tests {
         assert_ne!(image[PUBLISH_CALL + 1..call_end], before[PUBLISH_CALL + 1..call_end]);
         let changed: Vec<usize> = (0..image.len()).filter(|&i| image[i] != before[i]).collect();
         assert!(changed.iter().all(|&i| (PUBLISH_CALL + 1..call_end).contains(&i)), "{changed:x?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn install_restores_execute_read_protection_on_the_redirected_call_page() {
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ,
+            PAGE_READWRITE, VirtualAlloc, VirtualFree, VirtualProtect, VirtualQuery,
+        };
+
+        let _serial = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
+        BASE.store(0, Ordering::Release);
+        let len = 0x053a_fb00usize;
+        let ptr = unsafe { VirtualAlloc(std::ptr::null(), len, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) };
+        assert!(!ptr.is_null(), "VirtualAlloc failed");
+        let base = ptr as usize;
+        struct Guard(*mut std::ffi::c_void);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                BASE.store(0, Ordering::Release);
+                unsafe { VirtualFree(self.0, 0, MEM_RELEASE) };
+            }
+        }
+        let _guard = Guard(ptr);
+
+        unsafe {
+            let slice = std::slice::from_raw_parts_mut(ptr.cast::<u8>(), len);
+            for &(rva, bytes) in &[
+                (PUBLISH_CALL - 8, &[0x48u8, 0x8d, 0x8c, 0x24, 0xd0, 1, 0, 0][..]),
+                (0x00f5_202a, &[0xe8, 0x81, 0xd8, 0x45, 0x04][..]),
+                (0x053a_fac5, &[0xc5, 0xfa, 0x11, 0x41, 0x50][..]),
+                (VIEW_STATE, &[0x48, 0x83, 0xec, 0x28, 0xe8, 0xa7, 0, 0, 0][..]),
+            ] {
+                slice[rva..rva + bytes.len()].copy_from_slice(bytes);
+            }
+            let call_end = PUBLISH_CALL + 5;
+            let rel = i32::try_from(PUBLISH as i64 - call_end as i64).expect("rel32");
+            slice[PUBLISH_CALL] = 0xe8;
+            slice[PUBLISH_CALL + 1..call_end].copy_from_slice(&rel.to_le_bytes());
+
+            let call_page = (base + PUBLISH_CALL) & !0xfffusize;
+            let mut old = 0u32;
+            assert_ne!(VirtualProtect(call_page as *const _, 4096, PAGE_EXECUTE_READ, &mut old), 0);
+
+            install(BUILD, base);
+            assert_eq!(BASE.load(Ordering::Acquire), base);
+
+            let mut mbi = MEMORY_BASIC_INFORMATION::default();
+            assert_eq!(
+                VirtualQuery(call_page as *const _, &mut mbi, size_of::<MEMORY_BASIC_INFORMATION>()),
+                size_of::<MEMORY_BASIC_INFORMATION>()
+            );
+            assert_eq!(mbi.Protect, PAGE_EXECUTE_READ);
+        }
     }
 }

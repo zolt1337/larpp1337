@@ -169,6 +169,12 @@ fn find_dll_dir(
         }
         dirs.push(dir.join("dlssnr"));
         dirs.push(dir.join("dlss-nr-compat"));
+        // Native v0.9+ layout: larp.exe in install root, DLSS 5 models under bin\dlssnr\ (#937).
+        for build in builds {
+            dirs.push(dir.join("bin").join("dlssnr").join(build));
+        }
+        dirs.push(dir.join("bin").join("dlssnr"));
+        dirs.push(dir.join("bin").join("dlss-nr-compat"));
         if let Some(root) = dir.parent() {
             for build in builds {
                 dirs.push(root.join("dlssnr").join(build));
@@ -832,6 +838,25 @@ mod tests {
         std::fs::create_dir_all(&compat).unwrap();
         std::fs::write(compat.join(DLL_NAME), b"stub").unwrap();
         assert_eq!(find_dll_dir(None, None, Some(&nested_bin), &["standard"]), Some(compat));
+
+        // Native v0.9+ layout: exe_dir is install root and models live under bin/dlssnr/<build>/.
+        let native_root = root.join("native-install");
+        let native_fp8 = native_root.join("bin").join("dlssnr").join("fp8");
+        std::fs::create_dir_all(&native_fp8).unwrap();
+        std::fs::write(native_fp8.join(DLL_NAME), b"stub").unwrap();
+        assert_eq!(find_dll_dir(None, None, Some(&native_root), &["fp8"]), Some(native_fp8.clone()));
+        // Empty explicit override falls through cleanly; valid explicit override still wins first.
+        assert_eq!(
+            find_dll_dir(Some(Path::new("")), None, Some(&native_root), &["fp8"]),
+            Some(native_fp8)
+        );
+        let explicit_dir = root.join("custom-nr");
+        std::fs::create_dir_all(&explicit_dir).unwrap();
+        std::fs::write(explicit_dir.join(DLL_NAME), b"stub").unwrap();
+        assert_eq!(
+            find_dll_dir(Some(&explicit_dir), None, Some(&native_root), &["fp8"]),
+            Some(explicit_dir)
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

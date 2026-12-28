@@ -473,7 +473,12 @@ pub fn probe_install_dlls_with_overrides(
     let sl_dir = if let Some(dir) = streamline_override_dir {
         Some(dir.to_path_buf())
     } else {
-        let mut candidates = vec![bin_dir.join("streamline"), bin_dir.join("dlss")];
+        let mut candidates = vec![
+            bin_dir.join("streamline"),
+            bin_dir.join("dlss"),
+            bin_dir.join("bin").join("streamline"),
+            bin_dir.join("bin").join("dlss"),
+        ];
         if let Some(dir) = dlss_dir {
             candidates.push(dir.to_path_buf());
         }
@@ -498,6 +503,8 @@ pub fn probe_install_dlls_with_overrides(
         has_streamline_pcl: has_sl(STREAMLINE_REQUIRED_DLLS[4]),
         has_dlssg_dll: exists(&["streamline", "nvngx_dlssg.dll"])
             || exists(&["dlss", "nvngx_dlssg.dll"])
+            || exists(&["bin", "streamline", "nvngx_dlssg.dll"])
+            || exists(&["bin", "dlss", "nvngx_dlssg.dll"])
             || exists(&["nvngx_dlssg.dll"])
             || has_sl("nvngx_dlssg.dll")
             || dlss_dir.is_some_and(|dir| dir.join("nvngx_dlssg.dll").is_file()),
@@ -514,9 +521,12 @@ pub fn probe_install_dlls_with_overrides(
         has_sm86_fg_dll: sm86_fg_complete(&bin_dir.join("sm86"))
             || sm86_fg_complete(&bin_dir.join("bin").join("sm86")),
         has_xess_fg_dll: resolve_xess_dir(bin_dir, xess_override_dir, &XESS_FG_DLLS).is_some(),
-        has_dlss5_fp8: exists(&["dlssnr", "fp8", "nvngx_dlssnr.dll"]),
+        has_dlss5_fp8: exists(&["dlssnr", "fp8", "nvngx_dlssnr.dll"])
+            || exists(&["bin", "dlssnr", "fp8", "nvngx_dlssnr.dll"]),
         has_dlss5_fp16_or_standard: exists(&["dlssnr", "fp16", "nvngx_dlssnr.dll"])
-            || exists(&["dlssnr", "standard", "nvngx_dlssnr.dll"]),
+            || exists(&["dlssnr", "standard", "nvngx_dlssnr.dll"])
+            || exists(&["bin", "dlssnr", "fp16", "nvngx_dlssnr.dll"])
+            || exists(&["bin", "dlssnr", "standard", "nvngx_dlssnr.dll"]),
         has_external_dlss5_override_dir: nr_override,
     }
 }
@@ -1445,6 +1455,29 @@ mod tests {
     }
 
     #[test]
+    fn probe_install_dlls_finds_dlss5_models_under_native_bin_dlssnr() {
+        let root = std::env::temp_dir().join(format!(
+            "larp-settings-core-dlssnr-native-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let fp8 = root.join("bin").join("dlssnr").join("fp8");
+        std::fs::create_dir_all(&fp8).unwrap();
+        std::fs::write(fp8.join("nvngx_dlssnr.dll"), b"stub").unwrap();
+        let probe = probe_install_dlls(&root, None, None);
+        assert!(probe.has_dlss5_fp8, "native <root>/bin/dlssnr/fp8 must be detected");
+        assert!(!probe.has_dlss5_fp16_or_standard);
+
+        let fp16 = root.join("bin").join("dlssnr").join("fp16");
+        std::fs::create_dir_all(&fp16).unwrap();
+        std::fs::write(fp16.join("nvngx_dlssnr.dll"), b"stub").unwrap();
+        let probe = probe_install_dlls(&root, None, None);
+        assert!(probe.has_dlss5_fp8);
+        assert!(probe.has_dlss5_fp16_or_standard, "native <root>/bin/dlssnr/fp16 must be detected");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn streamline_requires_its_interposer_and_dlssg_plugin() {
         let mut facts = RawSystemFacts {
             has_streamline_interposer: true,
@@ -1472,5 +1505,63 @@ mod tests {
         });
         assert!(!caps.hdr_capable);
         assert!(!caps.vrr_capable);
+    }
+
+    #[test]
+    fn root_level_executable_probes_bin_dlssnr_streamline_and_dlssg_without_overrides() {
+        let root = std::env::temp_dir().join(format!(
+            "larp-root-bin-probe-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let empty = root.join("empty-sl");
+        let bin = root.join("bin");
+        let sl = bin.join("streamline");
+        let dlss = bin.join("dlss");
+        let nr_fp8 = bin.join("dlssnr").join("fp8");
+        let nr_fp16 = bin.join("dlssnr").join("fp16");
+        let nr_std = bin.join("dlssnr").join("standard");
+        for dir in [&empty, &sl, &dlss, &nr_fp8, &nr_fp16, &nr_std] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+
+        let probe = || probe_install_dlls(&root, None, None);
+        let initial = probe();
+        assert!(!initial.has_dlss5_fp8 && !initial.has_dlss5_fp16_or_standard);
+        assert!(!initial.has_streamline_interposer && !initial.has_dlssg_dll);
+
+        // DLSS 5 NR fp16, standard fallback, and fp8 under <root>/bin/dlssnr/
+        let fp16_dll = nr_fp16.join("nvngx_dlssnr.dll");
+        std::fs::write(&fp16_dll, []).unwrap();
+        assert!(probe().has_dlss5_fp16_or_standard && !probe().has_dlss5_fp8);
+        std::fs::remove_file(&fp16_dll).unwrap();
+
+        let std_dll = nr_std.join("nvngx_dlssnr.dll");
+        std::fs::write(&std_dll, []).unwrap();
+        assert!(probe().has_dlss5_fp16_or_standard && !probe().has_dlss5_fp8);
+        std::fs::remove_file(&std_dll).unwrap();
+
+        let fp8_dll = nr_fp8.join("nvngx_dlssnr.dll");
+        std::fs::write(&fp8_dll, []).unwrap();
+        assert!(probe().has_dlss5_fp8 && !probe().has_dlss5_fp16_or_standard);
+
+        // Streamline + DLSS-G under <root>/bin/{streamline,dlss} without overrides
+        for dll in STREAMLINE_REQUIRED_DLLS {
+            std::fs::write(sl.join(dll), []).unwrap();
+        }
+        let dlssg_in_dlss = dlss.join("nvngx_dlssg.dll");
+        std::fs::write(&dlssg_in_dlss, []).unwrap();
+        let found = probe();
+        assert!(found.has_streamline_interposer && found.has_streamline_dlssg && found.has_dlssg_dll);
+
+        // Explicit Streamline override still takes strict precedence over bin/streamline.
+        let overridden = probe_install_dlls_with_overrides(&root, Some(&empty), None, None, None);
+        assert!(!overridden.has_streamline_interposer);
+
+        std::fs::remove_file(&dlssg_in_dlss).unwrap();
+        std::fs::write(sl.join("nvngx_dlssg.dll"), []).unwrap();
+        assert!(probe().has_dlssg_dll);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -208,15 +208,68 @@ pub extern "system" fn CreateWindowExA(
 /// its proportions, and centred; what it shows is scaled to it (the swap
 /// chain stretches).
 fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32, i32) {
-    let mut area = RECT::default();
-    // SAFETY: `area` receives the primary monitor's work area.
-    let known =
-        unsafe { wm::SystemParametersInfoW(wm::SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) };
-    let fitted = fit_into(&area, width, height);
-    if !parent.is_null() || known == 0 || fitted == (width, height) {
+    let chosen = larp_gpu::monitor::chosen_work_area().map(|(left, top, right, bottom)| RECT {
+        left,
+        top,
+        right,
+        bottom,
+    });
+    let primary = if chosen.is_none() {
+        let mut area = RECT::default();
+        // SAFETY: `area` receives the primary monitor's work area.
+        let known =
+            unsafe { wm::SystemParametersInfoW(wm::SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) };
+        (known != 0).then_some(area)
+    } else {
+        None
+    };
+    let placed = fit_in_area(parent.is_null(), x, y, width, height, chosen, primary);
+    if placed != (x, y, width, height) {
+        tracing::debug!(
+            width,
+            height,
+            left = placed.0,
+            top = placed.1,
+            to = ?(placed.2, placed.3),
+            chosen_monitor = chosen.is_some(),
+            "title window: placed/fitted on target monitor"
+        );
+    }
+    placed
+}
+
+/// Places a top-level title window on the monitor chosen by `LARP_MONITOR`
+/// (shrinking proportionally if larger than its work area and centering on it),
+/// or preserves the primary-monitor shrink-to-fit behavior when no specific
+/// monitor was requested.
+fn fit_in_area(
+    parent_is_null: bool,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    chosen_work: Option<RECT>,
+    primary_work: Option<RECT>,
+) -> (i32, i32, i32, i32) {
+    if !parent_is_null {
         return (x, y, width, height);
     }
-    tracing::debug!(width, height, to = ?fitted, "title window: fitted to the screen");
+    if let Some(area) = chosen_work {
+        if width > 0 && height > 0 && area.right > area.left && area.bottom > area.top {
+            let (w, h) = fit_into(&area, width, height);
+            let left = area.left + (area.right - area.left - w) / 2;
+            let top = area.top + (area.bottom - area.top - h) / 2;
+            return (left, top, w, h);
+        }
+        return (x, y, width, height);
+    }
+    let Some(area) = primary_work else {
+        return (x, y, width, height);
+    };
+    let fitted = fit_into(&area, width, height);
+    if fitted == (width, height) {
+        return (x, y, width, height);
+    }
     let (w, h) = fitted;
     let left = area.left + (area.right - area.left - w) / 2;
     let top = area.top + (area.bottom - area.top - h) / 2;
@@ -799,5 +852,48 @@ mod exit_summary_tests {
         let before = SUMMARIES.load(Ordering::SeqCst);
         report_exit();
         assert_eq!(SUMMARIES.load(Ordering::SeqCst), before + 1);
+    }
+}
+
+#[cfg(test)]
+mod monitor_fit_tests {
+    use super::*;
+
+    #[test]
+    fn chosen_secondary_monitor_centers_fitting_and_oversized_top_level_windows() {
+        let primary = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+        let secondary_4k = RECT { left: 1920, top: 0, right: 5760, bottom: 2120 };
+
+        // A 1080p window already fits on the 4K secondary, yet must still move & center on it.
+        assert_eq!(
+            fit_in_area(true, 0, 0, 1920, 1080, Some(secondary_4k), Some(primary)),
+            (1920 + (3840 - 1920) / 2, (2120 - 1080) / 2, 1920, 1080),
+        );
+
+        // A 4K window taller than the secondary work area (2120px) scales down and centers on secondary.
+        let (left, top, w, h) =
+            fit_in_area(true, 0, 0, 3840, 2160, Some(secondary_4k), Some(primary));
+        assert!(left >= secondary_4k.left && left + w <= secondary_4k.right);
+        assert!(top >= secondary_4k.top && top + h <= secondary_4k.bottom);
+        assert_eq!(h, 2120);
+        assert_eq!(w, (3840.0 * (2120.0 / 2160.0)) as i32);
+
+        // Child windows are never repositioned.
+        assert_eq!(
+            fit_in_area(false, 12, 34, 640, 480, Some(secondary_4k), Some(primary)),
+            (12, 34, 640, 480),
+        );
+    }
+
+    #[test]
+    fn unset_chosen_monitor_preserves_primary_shrink_only_behavior() {
+        let primary = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+        // Fitting window keeps caller coordinates when no explicit monitor is selected.
+        assert_eq!(fit_in_area(true, 50, 60, 1280, 720, None, Some(primary)), (50, 60, 1280, 720));
+        // Oversized window shrinks and centers on primary.
+        let (left, top, w, h) = fit_in_area(true, 0, 0, 3840, 2160, None, Some(primary));
+        assert_eq!(h, 1040);
+        assert_eq!(top, 0);
+        assert_eq!(left, (1920 - w) / 2);
     }
 }

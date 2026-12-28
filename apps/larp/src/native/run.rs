@@ -535,6 +535,8 @@ pub fn run(
     crate::pc_binds::install(&rva_hash_hex, image.base());
     crate::phone_exposure::install(&rva_hash_hex, image.base());
     crate::frustum::install(&rva_hash_hex, image.base());
+    // SAFETY: direct image is validated, baked_v2 installed the first-person selector, and no title threads have started.
+    unsafe { crate::first_person_fov::install(&rva_hash_hex, image.base()) };
     crate::loading_guard::install(image.base());
     observe_frames(trace_jobs);
     larp_hle::modules::lifecycle::log_at_exit(larp_hle::hal_bridge::log_exit_summary);

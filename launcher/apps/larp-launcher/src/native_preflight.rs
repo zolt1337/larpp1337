@@ -252,8 +252,16 @@ impl NativePreflightPolicy {
             (!bindless_ready).then_some("Install current Windows and GPU driver updates or select an adapter with SM 6.6, Tier 3, enhanced barriers, direct heap indexing, 1,000,000 views and 2,048 samplers.")));
 
         let rebar = c.gpu.as_ref().is_some_and(|gpu| gpu.gpu_upload_heap);
+        let is_win10 = c
+            .windows
+            .is_some_and(|w| w.build > 0 && w.build < FIRST_WIN11_BUILD);
         checks.push(if rebar {
             check("native.rebar", "GPU upload heaps", Pass, "D3D12 OPTIONS16 reports GPU upload heap support.", None)
+        } else if is_win10 {
+            check("native.rebar", "GPU upload heaps",
+                if self.require_rebar { Block } else { Advisory },
+                "Windows 10 does not expose D3D12 OPTIONS16 GPU upload heaps even when Resizable BAR is enabled in BIOS. Uploads use the standard path.",
+                Some("D3D12 GPU upload heaps require Windows 11 with a WDDM 3.2+ graphics driver; no BIOS change is needed if Resizable BAR is already enabled."))
         } else {
             check("native.rebar", "GPU upload heaps",
                 if self.require_rebar { Block } else { Advisory },
@@ -1401,5 +1409,33 @@ mod tests {
             assert_eq!(pack_gpu_match(bytes, gpu), expected);
             assert_eq!(pack_gpu_match(bytes, None), PackGpuMatch::Unknown);
         }
+    }
+
+    #[test]
+    fn win10_rebar_advisory_explains_os_options16_limitation_instead_of_bios_prompt() {
+        let mut win10 = capable();
+        win10.windows = Some(MIN_AGILITY_WIN10);
+        win10.gpu.as_mut().unwrap().gpu_upload_heap = false;
+        let report_w10 = NativePreflightPolicy::default().evaluate(win10);
+        let check_w10 = find(&report_w10, "native.rebar");
+        assert_eq!(check_w10.severity, Advisory);
+        assert!(check_w10.detail.contains("Windows 10"), "{}", check_w10.detail);
+        assert!(
+            check_w10.action.unwrap_or_default().contains("Windows 11"),
+            "{:?}",
+            check_w10.action
+        );
+
+        let mut win11 = capable();
+        win11.windows = Some(WindowsBuild { build: 26100, revision: 0 });
+        win11.gpu.as_mut().unwrap().gpu_upload_heap = false;
+        let report_w11 = NativePreflightPolicy::default().evaluate(win11);
+        let check_w11 = find(&report_w11, "native.rebar");
+        assert_eq!(check_w11.severity, Advisory);
+        assert!(
+            check_w11.action.unwrap_or_default().contains("Above 4G Decoding"),
+            "{:?}",
+            check_w11.action
+        );
     }
 }
