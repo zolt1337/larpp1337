@@ -227,6 +227,11 @@ Added in the latest pass over the tree:
   the last 250 ms. `measure` keeps the driver sleep and logs frame-start timing
   and driver-reported card work/rest. New `crates/larp-gpu/src/reflex/start.rs`.
 
+- `rt`: keep a ray for every point of glass and water at full rate (#1135).
+  When RT Ultra gives a glass or water pane full-rate reflections, its four
+  quality-row cull values become `NEVER_CULL` and the title's own values are
+  restored when the pane returns to half rate.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -333,6 +338,9 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `the_card_rests_where_its_work_stops_inside_a_frame_and_before_the_next_one`,
   and `live_pacing_off_clears_reflex_limit_and_pacing_state` (#1127);
   `cargo check -p larp --bin larp` passed.
+- `larp-hle` `--lib rtultra` — 35 passed, including
+  `a_pane_at_full_rate_culls_no_ray_in_any_row_and_gets_its_stock_culls_back_when_it_stops`
+  (#1135).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
