@@ -49,5 +49,12 @@ PROBLEM REPORTS
 Choose Tools > Bug report to save a ZIP under reports. Review
 the ZIP before sharing it.
 
+LEGAL
+Only use title files you legally own. This package does not endorse or support
+pirated copies, cracked builds, leaked developer builds or pre-modded game
+dumps. It is an unofficial personal fork and is not affiliated with or endorsed
+by Rockstar Games, Take-Two Interactive, Microsoft or any other publisher or
+platform holder.
+
 NOTICES
 See THIRD-PARTY.txt for software notices and LICENSE for the license.

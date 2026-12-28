@@ -2,6 +2,9 @@
 
 Answers to the most common questions from Reddit and GitHub Issues.
 
+> [!WARNING]
+> **No piracy support.** This project does not host, link to, or endorse pirated copies, cracked builds, leaked developer builds or pre-modded game dumps. You must supply your own legally owned Xbox Series (GDK) title directory. It is an unofficial personal fork and is not affiliated with, sponsored by or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or any other publisher or platform holder.
+
 ---
 
 ### 1. Why is `larp`'s RAM usage (~10 GB) and FPS so much better than earlier builds? How does it handle UMA?

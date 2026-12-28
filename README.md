@@ -18,7 +18,13 @@
 ---
 
 > [!WARNING]
-> **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
+> **No proprietary title files or copyrighted game assets are included.** This project does not host, link to, or endorse pirated copies, cracked builds, leaked developer builds, or pre-modded game dumps. You must supply your own legally owned Xbox Series (GDK) title directory. Help with pirated or unauthorized copies is not supported.
+
+> [!CAUTION]
+> Using this runtime with pirated, leaked, or otherwise unauthorized game files is against the project's intent and may violate copyright law. Do not do it.
+
+> [!NOTE]
+> **Not affiliated with any game publisher.** This is a personal, unofficial fork and is not affiliated with, sponsored by, or endorsed by Rockstar Games, Take-Two Interactive, Microsoft, or any other publisher or platform holder. All game titles and trademarks belong to their respective owners.
 
 ## About this fork
 
@@ -60,6 +66,13 @@ The fork keeps the runtime and launcher from v0.9.0, brands the build as `larpp1
 ## Source
 
 The root workspace contains the runtime and shader baker. The desktop launcher is in [launcher](launcher/). The converter, texture baker, HAL and setup tools are in [tools](tools/). Run `git submodule update --init --recursive` before building the texture baker.
+
+## Legal and responsible use
+
+- **Bring your own legally owned title files.** You must own the Xbox Series (GDK) title you convert and play.
+- **No piracy support.** This project does not provide game files, decryption keys, DRM circumvention, or links to pirated, cracked, leaked or pre-modded builds. Issues or pull requests asking for help with pirated copies will be closed.
+- **Unofficial fork.** This repository is not affiliated with, sponsored by, or endorsed by Rockstar Games, Take-Two Interactive, Microsoft, or any other game publisher or platform holder.
+- **Provided as-is.** The code is licensed under GPL-3.0-or-later, without warranty. You are responsible for how you use it.
 
 ## Credits and license
 

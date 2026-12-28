@@ -2,6 +2,9 @@
 
 Supply your own legally obtained Xbox Series (GDK) title directory, including its executable, `MicrosoftGame.config` and data archives.
 
+> [!WARNING]
+> Only use title files you legally own. This project does not support or endorse pirated copies, cracked executables, leaked developer builds or pre-modded game dumps, and it is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or any other publisher or platform holder.
+
 ## 1. Prerequisites & Folder Layout
 
 Download `larpp1337-v0.6.0-universal.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.

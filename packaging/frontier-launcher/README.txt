@@ -27,6 +27,11 @@ crashes / 0x887A0005 Device Lost, broken rendering, or pipeline failures).
 Use your own legally obtained title directory containing MicrosoftGame.config,
 the title executable and its data archives.
 
+This build does not endorse or support pirated copies, cracked builds, leaked
+developer builds or pre-modded game dumps. It is an unofficial personal fork
+and is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive,
+Microsoft or any other publisher or platform holder.
+
 Upgrading from v0.5.x
 ---------------------
 Extract v0.6.0 into a fresh folder. Copy data\, game-dir.txt, options.ini,

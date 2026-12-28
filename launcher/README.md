@@ -1,5 +1,8 @@
 # larpp1337 Launcher · Xbox Series (GDK) Runtime Shell for Windows x64
 
+> [!WARNING]
+> Only use title files you legally own. This project does not endorse or support pirated copies, cracked builds, leaked developer builds or pre-modded game dumps, and it is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Microsoft or any other publisher.
+
 The launcher keeps every setting in `lmb.toml` beside `larp-launcher.exe`. On first open it imports v0.6 `options.ini`, `settings.ini`, `env.ini` and `game-dir.txt` into `lmb.toml` once, archives the old files under `data/migrated-v06-<ts>/` and shows a dismissible banner. Saves are never touched.
 
 Place `larp-launcher.exe` beside the extracted release's `bin` folder and double-click it. An older-style install opens setup or Home. A native install that is not ready opens Native Setup.
