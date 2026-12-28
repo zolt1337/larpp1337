@@ -219,6 +219,14 @@ Added in the latest pass over the tree:
   single-proceed occluder queries, early sun-shadow traversal, and a leaner
   guide-fill shader.
 
+- `reflex`: opt-in layer-owned start pacing (`LARP_START_PACE`, default off)
+  (#1127). `on`/`auto` or a `1..60` millisecond margin holds each game tick
+  just late enough for its frame to be posted before the submit thread is
+  free, in place of the driver Reflex sleep; it stands down under a frame cap,
+  when median `Present` time is under 5 ms, or when no frame was presented in
+  the last 250 ms. `measure` keeps the driver sleep and logs frame-start timing
+  and driver-reported card work/rest. New `crates/larp-gpu/src/reflex/start.rs`.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -318,6 +326,13 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `pt_material_rotation_preserves_metadata_for_all_recording_lists` and
   `pt_material_subranges_keep_distinct_rows_until_the_list_is_abandoned` fail
   here with the environmental D3D12 SDK configuration error `0x887E0003`.
+- `larp-gpu` `--lib --features larp-formats/bcpack` start-pacing tests passed:
+  `a_frame_is_ahead_from_its_flip_until_its_present_returns`,
+  `our_pause_takes_the_drivers_place_only_while_the_title_presents_and_no_cap_is_set`,
+  `a_tick_with_frames_queued_ahead_is_held`,
+  `the_card_rests_where_its_work_stops_inside_a_frame_and_before_the_next_one`,
+  and `live_pacing_off_clears_reflex_limit_and_pacing_state` (#1127);
+  `cargo check -p larp --bin larp` passed.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
