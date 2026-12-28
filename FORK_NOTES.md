@@ -196,6 +196,16 @@ Added in the latest pass over the tree:
   pass with their rectangle coverage unioned, in first-seen order, including
   implicit first-stage entries.
 
+- `framewarp` / `slfg`: Reflex 2 Frame Warp with Streamline frame generation
+  (#1124). Before the UI composite, the title's back-buffer picture is
+  reprojected to the newest input and DLSS-G is tagged with a bidirectional
+  distortion field for that turn, so generated frames stay aligned while the
+  interface is drawn over the turned picture. The HUD-less capture uses the
+  turned picture, unlocker/SM86 proxies stay loaded only with
+  `LARP_FRAME_WARP_WITH_FG=1` or an explicit DLL, and saved settings default
+  that switch off. Settings-core and launcher contract copies were updated
+  for allowing the unlocker beside Frame Warp.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -273,6 +283,15 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp-gpu` `--lib --features larp-formats/bcpack
   live_pacing_off_clears_reflex_limit_and_pacing_state` — passed (#1228).
 - `larp-shader-baker` `passes::tests` — 6 passed (#1313).
+- `larp-gpu` `framewarp::field::a_field_takes_small_turns_and_refuses_a_pole`,
+  `slfg::menu_pause_tests::a_warp_s_field_is_tagged_then_cleared_and_nothing_is_added_without_one`
+  — passed; `cargo check -p larp --bin larp` passed (#1124).
+- `larp` `mods::fg_choice_tests::a_found_unlocker_yields_to_framewarp_unless_fg_is_allowed_or_its_dll_is_named`
+  — passed; `larp-hle` `frame_warp_keeps_streamline_and_the_unlocker_only_with_frame_generation_allowed`
+  and `ada_4x_through_the_unlocker_starts_with_frame_warp_only_where_both_are_allowed`
+  — passed; `larp-settings-core` `mfg_and_warp_exclusions_and_refresh_limit_are_explicit`
+  and `exhaustive_pipeline_matrix_has_no_silent_noops_or_broken_fixes` — passed
+  in both the workspace and launcher copies (#1124).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
