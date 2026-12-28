@@ -34,12 +34,12 @@ Console titles expect a 16 GB **Unified Memory Architecture (UMA)** where CPU an
 
 ### 4. Where are the launchers?
 
-Download and extract the `larpp1337-v0.6.0-universal.zip` release asset. Open `larp-launcher.exe` or `launcher.cmd`. The package also includes `configure.cmd`, `series-s.cmd` and `series-x.cmd`. Windows can hide the extensions.
+Download and extract the `larpp1337-v1.0-windows-x64.zip` release asset. Open `larp-launcher.exe`; on first run **Native Setup** converts your legally owned title folder into a native install (`larp.exe`, runtime/HAL DLLs, `packs\` and `lmb.toml`). See [Releases](releases.md) for the package layout. Windows can hide file extensions.
 
 ---
 
 ### 5. Do I still need NVIDIA Profile Inspector? Why did Profile Inspector not stop my crashes?
-- **With Enhanced `larp.exe`:** **No** — just run `& "C:\path\to\Larp\bin\larp.exe" nv-profile --mb 2048` (or `1024` on 8 GB GPUs) once from an **Administrator PowerShell**.
+- **With Enhanced `larp.exe`:** **No** — just run `& "C:\path\to\Larp\larp.exe" nv-profile --mb 2048` (or `1024` on 8 GB GPUs) once from an **Administrator PowerShell**.
 - **Why manual Profile Inspector failed for many people:** Early guides sometimes referenced older executable names instead of **`larp.exe`**. Adding the wrong executable name leaves `larp.exe` at the default 512 MiB heap (our startup `[advisor]` warns you if `larp.exe` is still at 512 MiB).
 - **Manual NVIDIA Profile Inspector steps (if using stock `larp.exe`):**
   1. Open `nvidiaProfileInspector.exe`, click **Create new profile** (sun/star icon), name it `larp`.

@@ -6,7 +6,7 @@ use std::{
 
 const MANIFEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-  <assemblyIdentity version="0.9.0.0" processorArchitecture="amd64" name="larpp1337.Launcher" type="win32"/>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="amd64" name="larpp1337.Launcher" type="win32"/>
   <description>larpp1337 Launcher</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
@@ -28,8 +28,8 @@ const RC_SOURCE: &str = r#"1 24 "lmb-launcher.manifest"
 1 ICON "lmb-launcher.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,9,0,0
-PRODUCTVERSION 0,9,0,0
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
 FILEFLAGSMASK 0x3f
 FILEFLAGS 0x0
 FILEOS 0x40004
@@ -42,11 +42,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "larpp1337\0"
       VALUE "FileDescription", "larpp1337 Launcher\0"
-      VALUE "FileVersion", "0.9.0.0\0"
+      VALUE "FileVersion", "1.0.0.0\0"
       VALUE "InternalName", "larp-launcher\0"
       VALUE "OriginalFilename", "larp-launcher.exe\0"
       VALUE "ProductName", "larpp1337\0"
-      VALUE "ProductVersion", "0.9.0\0"
+      VALUE "ProductVersion", "1.0.0\0"
     END
   END
   BLOCK "VarFileInfo"

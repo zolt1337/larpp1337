@@ -7,57 +7,66 @@ Supply your own legally obtained Xbox Series (GDK) title directory, including it
 
 ## 1. Prerequisites & Folder Layout
 
-Download `larpp1337-v0.6.0-universal.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
+Download `larpp1337-v1.0-windows-x64.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
 
 ```text
-Larp\
+larpp1337-v1.0-windows-x64\
 ├── larp-launcher.exe
-├── launcher.cmd
-├── configure.cmd
-├── ps5-pro.cmd
-├── series-s.cmd
-├── series-x.cmd
-├── options.ini
-├── bindings.ini
-├── env.ini               (optional overrides)
-├── game-dir.txt          (created in setup)
-├── cache-v06\            (install-local fallback)
-└── bin\
-    ├── larp.exe
-    ├── larp-znver5.exe
-    ├── SDL3.dll
-    ├── dlss\
-    ├── fsr\
-    ├── streamline\
-    └── shader-replace\
+├── release-manifest.json
+├── README.txt
+├── LICENSE
+├── THIRD-PARTY.txt
+├── SDL3.dll
+├── dstorage.dll
+├── dstoragecore.dll
+├── msvcp140.dll
+├── vcruntime140.dll
+├── vcruntime140_1.dll
+├── D3D12\
+│   └── D3D12Core.dll
+├── bin\
+│   ├── fsr\
+│   ├── streamline\
+│   └── xess\
+└── tools\
+    ├── larp-convert.exe
+    ├── larp-baker.exe
+    ├── larp-shader-baker.exe
+    ├── scarlett-gut.exe
+    ├── larp_hal.dll
+    ├── larp_runtime.dll
+    ├── larp_runtime_znver5.dll
+    └── *.json
 ```
+
+After **Native Setup** prepares your legally owned title folder, the install contains `larp.exe`, `larp_hal.dll`, `larp_runtime.dll`, `larp-manifest.json`, `packs\`, `data\` and `lmb.toml`. The older `bin\larp.exe` layout belongs to v0.6-era packages.
 
 ## 2. Step-by-Step First Launch
 
 ### Step 1 — Select the title folder
 
-Open **`larp-launcher.exe`**, select the title directory and choose a hardware profile. **PS5 Pro** starts with the monitor's native resolution, uncapped FPS and Balanced DLSS Ray Reconstruction. For command-line setup, use `launcher.cmd` or `configure.cmd`.
+Open **`larp-launcher.exe`** and follow **Native Setup**: pick your legally owned title folder and install folder, then select **Prepare to Play**. **PS5 Pro** starts with the monitor's native resolution, uncapped FPS and Balanced DLSS Ray Reconstruction.
 
 ### Step 2 — Apply the NVIDIA Shader Heap Fix (NVIDIA GPUs only)
 By default, NVIDIA's D3D12 driver limits the shader heap to **512 MiB**, which causes **`exit -2005270523` (`0x887A0005` Device Removed)** right after the loading screen.
 
-Open **Windows PowerShell as Administrator** and run **one** line (replace the path with your actual `Larp\bin\larp.exe` path):
+Open **Windows PowerShell as Administrator** and run **one** line (replace the path with your actual install's `larp.exe` path; on native v0.9+ installs it sits in the install root, while older packages kept it under `bin\`):
 
 - **For 12 GB+ VRAM cards** (RTX 3060 12GB, 3080 12GB, 3090, 4070+, 5070+, 5080, 5090):
   ```powershell
-  & "C:\path\to\Larp\bin\larp.exe" nv-profile --mb 2048
+  & "C:\path\to\Larp\larp.exe" nv-profile --mb 2048
   ```
 - **For 8–10 GB VRAM cards** (RTX 3060 Ti, 3070, 3070 Ti, 3080 10GB, 4060, 4060 Ti 8GB):
   ```powershell
-  & "C:\path\to\Larp\bin\larp.exe" nv-profile --mb 1024
+  & "C:\path\to\Larp\larp.exe" nv-profile --mb 1024
   ```
 
-*(You can check the current setting anytime without admin rights using `& "C:\path\to\Larp\bin\larp.exe" nv-profile`.)*
+*(You can check the current setting anytime without admin rights using `& "C:\path\to\Larp\larp.exe" nv-profile`.)*
 
 ### Step 3 — Laptop / Dual-GPU Users: Dedicated GPU Selection
 `larp.exe` automatically prefers high-performance hardware D3D12 adapters that support Enhanced Barriers and skips integrated GPUs that lack it. If your laptop still routes `larp.exe` to an iGPU (e.g., `exit -1073740791` / `WaterTarget`), also set it manually:
 1. Open **Windows Settings > System > Display > Graphics**.
-2. Click **Add desktop app** and select `Larp\bin\larp.exe`.
+2. Click **Add desktop app** and select `Larp\larp.exe` (or `Larp\bin\larp.exe` on older v0.6-style installs).
 3. Set GPU preference to **High Performance** (your dedicated RTX / Radeon GPU).
 
 ### Step 4 — Choose a profile and memory mode
@@ -69,7 +78,7 @@ Open **Windows PowerShell as Administrator** and run **one** line (replace the p
 | **8–10 GB** (RTX 3070, 3070 Ti, 3080 10GB, 4060 Ti 8GB) | **`series-s.cmd`** | `stream_budget = 2500` (8 GB cards: auto ≈2500 if unset) | DLSS Quality or Balanced, Frame Gen 2x, Texture Detail Default/-1 |
 | **6 GB** (RTX 2060, 3060 Laptop, 4050 Laptop — *tight!*) | **`series-s.cmd`** | `stream_budget = 1500` | DLSS Performance, Texture Detail -2, close browsers/overlays |
 
-On AMD Zen 5 the launcher selects `bin\larp-znver5.exe`. On other supported x86-64-v3 CPUs it selects `bin\larp.exe`. Set `LARP_CPU_VARIANT` in `env.ini` to override it.
+On AMD Zen 5, Native Setup uses `tools\larp_runtime_znver5.dll`; on other supported x86-64 CPUs it uses `tools\larp_runtime.dll`.
 
 Under **Performance → Memory mode**, use **Auto** for full prewarm and RAM-based settings or **Low RAM** for essential prewarm and smaller streaming caches. In game, **F10** opens the Quick Side Panel and **Shift+F10** opens the Classic Menu.
 

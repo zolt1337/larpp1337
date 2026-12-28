@@ -1751,7 +1751,10 @@ pub(crate) fn verify_for_launch_with_options(root: &Path, force_v3: bool) -> Res
     };
     let compat = legacy::check_engine_version(&version_info.version);
     let is_v07 = match compat {
-        EngineCompat::V09(_) | EngineCompat::V08(_) | EngineCompat::V07(_) => true,
+        EngineCompat::V10(_)
+        | EngineCompat::V09(_)
+        | EngineCompat::V08(_)
+        | EngineCompat::V07(_) => true,
         EngineCompat::V06Legacy(_) => false,
         EngineCompat::Unsupported(_) if allow_custom => {
             custom_binary_bypass = true;
@@ -1877,7 +1880,10 @@ pub fn verify_signed(root: &Path, pin: &[u8; 32]) -> Result<Release> {
         &["run-v1"],
     )?;
     let is_v07 = match legacy::check_engine_version(&m.release) {
-        EngineCompat::V09(_) | EngineCompat::V08(_) | EngineCompat::V07(_) => true,
+        EngineCompat::V10(_)
+        | EngineCompat::V09(_)
+        | EngineCompat::V08(_)
+        | EngineCompat::V07(_) => true,
         EngineCompat::V06Legacy(_) => false,
         EngineCompat::Unsupported(_) => bail!("{}", legacy::REQUIREMENT),
     };
@@ -2265,13 +2271,13 @@ mod tests {
 
     #[test]
     fn v09_and_v08_runtimes_verify_natively_and_future_series_are_refused() -> Result<()> {
-        for version in ["v0.8.0", "v0.8.1", "v0.9.0"] {
+        for version in ["v0.8.0", "v0.8.1", "v0.9.0", "v1.0.0"] {
             let d = tempfile::tempdir()?;
             fs::create_dir(d.path().join("bin"))?;
             let manifest = serde_json::json!({
                 "version": version,
                 "compat_version": version,
-                "min_launcher": "0.8.0",
+                "min_launcher": if version.starts_with("v1.0") { "1.0.0" } else { "0.8.0" },
                 "config_schema": 1,
                 "cache_epoch": "v080-a",
                 "shader_hash": "370024dc",
@@ -2293,11 +2299,15 @@ mod tests {
                 rel.version_info
                     .as_ref()
                     .and_then(|v| v.min_launcher.as_deref()),
-                Some("0.8.0")
+                Some(if version.starts_with("v1.0") {
+                    "1.0.0"
+                } else {
+                    "0.8.0"
+                })
             );
             assert!(verify_for_launch_with_options(d.path(), false)?.is_v07);
         }
-        for version in ["v0.10.0", "v1.0.0", "v0.5.0"] {
+        for version in ["v0.10.0", "v1.1.0", "v0.5.0"] {
             let d = tempfile::tempdir()?;
             fs::create_dir(d.path().join("bin"))?;
             fs::write(

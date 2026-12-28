@@ -1,19 +1,65 @@
-# v0.6.0 downloads and upgrades
+# larpp1337 v1.0 downloads and upgrades
 
-Download `larpp1337-v0.6.0-universal.zip` from [Releases](https://github.com/zolt1337/larpp1337/releases/tag/v0.6.0). This Windows x64 package includes the desktop launcher and both engine builds. It requires a legally obtained Xbox Series (GDK) title directory.
+Download `larpp1337-v1.0-windows-x64.zip` from [Releases](https://github.com/zolt1337/larpp1337/releases/tag/v1.0).
+
+This Windows x64 package is built from this fork's source tree and includes the desktop launcher plus freshly built runtime, HAL and setup tools. It does not contain game files, textures, saves or other proprietary title data. You must supply your own legally owned Xbox Series (GDK) title directory.
 
 | Release file | Contents |
 |---|---|
-| `larpp1337-v0.6.0-universal.zip` | Desktop launcher, `launcher.cmd`, `bin\larp.exe` (x86-64-v3), `bin\larp-znver5.exe` (Zen 5), runtime libraries and replacement shaders |
-| `larpp1337-v0.6.0-source-<commit>.zip` | Corresponding GPL-3.0-or-later source |
-| `larpp1337-v0.6.0-SHA256SUMS.txt` | SHA-256 hashes of release assets |
+| `larpp1337-v1.0-windows-x64.zip` | Desktop launcher (`larp-launcher.exe`), release manifest, licenses/notices, redistributable runtime libraries, and `tools\` with `larp_runtime.dll`, `larp_runtime_znver5.dll`, `larp_hal.dll`, `larp-convert.exe`, `larp-baker.exe`, `larp-shader-baker.exe`, `scarlett-gut.exe` and detour manifests |
+| `SHA256SUMS.txt` | SHA-256 checksum of the release ZIP (also used by the launcher's built-in updater) |
+| `RELEASE_NOTES_v1.0.md` | Highlights and verification notes for this release |
 
-## Upgrading from v0.5.x
+GitHub's automatically generated "Source code" archives are source-only and are not the playable package.
 
-Extract into a fresh folder. Copy `data\`, `game-dir.txt`, `options.ini`, `bindings.ini` and `env.ini` from the old install. Start `larp-launcher.exe` or `launcher.cmd`.
+## Package layout
 
-The old `cache-w5-experimental\` is incompatible with v0.6.0. The first launch creates `cache-v06\` and fills the new four-file shader and pipeline packs. The shared cache lives under `%LOCALAPPDATA%\larp-epoch3-frontier\cache-v06\`, with a fallback under the install folder. Later launches reuse that cache. Compiled pipeline entries are scoped to the adapter and driver.
+```text
+larpp1337-v1.0-windows-x64\
+├── larp-launcher.exe
+├── release-manifest.json
+├── README.txt
+├── LICENSE
+├── THIRD-PARTY.txt
+├── SDL3.dll
+├── dstorage.dll
+├── dstoragecore.dll
+├── msvcp140.dll
+├── vcruntime140.dll
+├── vcruntime140_1.dll
+├── D3D12\D3D12Core.dll
+├── bin\
+│   ├── fsr\
+│   ├── streamline\
+│   └── xess\
+└── tools\
+    ├── larp-convert.exe
+    ├── larp-baker.exe
+    ├── larp-shader-baker.exe
+    ├── scarlett-gut.exe
+    ├── larp_hal.dll
+    ├── larp_runtime.dll
+    ├── larp_runtime_znver5.dll
+    └── *.json  (detour and cut manifests)
+```
+
+On first run, `larp-launcher.exe` opens **Native Setup** when the game files are not ready yet. Setup converts your legally owned title directory into a local native install (`larp.exe` in the install folder), choosing the standard runtime or the Zen 5 runtime when appropriate.
+
+## Upgrading from earlier versions
+
+Extract the new package into a fresh folder. Keep your existing saves and configuration:
+
+- Copy `data\` (or back it up first), `lmb.toml`, and any `mods\` / `mfg\` / `bin\dlssnr\` folders you use.
+- Keep completed texture packs in `packs\` if you want to avoid re-baking them.
+- Shader and pipeline caches are invalidated when the runtime or shader cache epoch changes; let the new build rebuild them once.
+
+The launcher's built-in updater checks this repository's GitHub Releases feed and selects the `larpp1337`-prefixed ZIP asset. `SHA256SUMS.txt` is used to verify the download.
 
 ## Verifying a download
 
-Run `Get-FileHash .\larpp1337-v0.6.0-universal.zip -Algorithm SHA256` and compare it with the published checksums. Inside the zip, `BUILD.txt` identifies the engine commit and `SHA256SUMS.txt` lists the packaged file hashes.
+```powershell
+Get-FileHash .\larpp1337-v1.0-windows-x64.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+The hash must match the entry in `SHA256SUMS.txt` and the release page. Inside the ZIP, `release-manifest.json` lists the packaged files with their SHA-256 hashes and sizes.

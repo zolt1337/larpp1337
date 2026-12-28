@@ -57,6 +57,14 @@ The fork keeps the runtime and launcher from v0.9.0, brands the build as `larpp1
 
 ## Downloads and upstream
 
+**Fork release (v1.0):**
+
+- [larpp1337 v1.0 — Windows x64 package](https://github.com/zolt1337/larpp1337/releases/download/v1.0/larpp1337-v1.0-windows-x64.zip)
+- [v1.0 release page and checksums](https://github.com/zolt1337/larpp1337/releases/tag/v1.0)
+- [Release layout, upgrades and verification](docs/releases.md)
+
+**Upstream base (v0.9.0 — Moonshot):**
+
 - [Upstream v0.9.0 download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.9.0/LarpMoreBetter-0.9.0-Moonshot.zip)
 - [Release notes](https://git.gtahub.st/larp-more-better/larp-more-better/releases/tag/v0.9.0)
 - [GitHub mirror](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.9.0)

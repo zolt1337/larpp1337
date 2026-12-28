@@ -1,6 +1,6 @@
 # Windows launchers
 
-The v0.6.0 universal package includes `larp-launcher.exe` and `launcher.cmd`. Select the title folder and hardware profile from the desktop launcher. **Performance → Memory mode** offers Auto and Low RAM. The launcher selects `bin\larp-znver5.exe` on AMD Zen 5 or `bin\larp.exe` on other supported x86-64-v3 CPUs.
+The v1.0 package (`larpp1337-v1.0-windows-x64.zip`) includes the desktop launcher `larp-launcher.exe` and its Native Setup toolchain. Select the title folder and hardware profile from the desktop launcher. **Performance → Memory mode** offers Auto and Low RAM. The launcher uses the Zen 5 runtime DLL on AMD Zen 5 or the standard runtime DLL on other supported x86-64 CPUs.
 
 The first start builds `cache-v06\`. **F10** opens the Quick Side Panel. **Shift+F10** opens the Classic Menu. Auto input accepts keyboard, mouse and controller together and updates the on-screen icons as you switch devices (#66).
 

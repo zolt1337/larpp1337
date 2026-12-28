@@ -319,6 +319,36 @@ Added in the latest pass over the tree:
   enabled, and point Windows 11 users at the BIOS/driver requirement
   instead (#1235).
 
+- `launcher` / `settings`: release `1.0.0`. The launcher now recognizes
+  native `v1.0.x` installs (`EngineCompat::V10`, `native_series == (1, 0)`)
+  alongside compatible v0.9.x, v0.8.x, v0.7.x and legacy v0.6.x installs, so
+  a v1.0 package does not get rejected as an unsupported future version.
+  Release metadata in `launcher/apps/larp-launcher/Cargo.toml` and
+  `build.rs` was bumped to `1.0.0` / `1.0.0.0`.
+
+## Release v1.0
+
+Tag `v1.0` is the first tagged fork release with built Windows x64 assets:
+`larpp1337-v1.0-windows-x64.zip`, `SHA256SUMS.txt` and
+`RELEASE_NOTES_v1.0.md`. The ZIP follows upstream's native Moonshot layout:
+`larp-launcher.exe` plus `tools\` containing freshly built
+`larp_runtime.dll` (x86-64-v3 `dist` profile), `larp_runtime_znver5.dll`
+(AMD Zen 5 `release-znver5` profile), `larp_hal.dll`, `larp-convert.exe`,
+`larp-baker.exe`, `larp-shader-baker.exe`, `scarlett-gut.exe`, detour
+manifests and the upstream v0.9.0 redistributable runtime libraries
+(SDL3, DirectStorage, Agility SDK, VC runtime, FSR, Streamline, XeSS).
+`larp_hal.dll` is packaged from the upstream v0.9.0 release because
+`larp-convert` pins its `HAL_SHA` (`66b97a85…`) and the HAL build's
+title-specific `NVI_EXTRA_PLAN` input is not in this tree. Detour manifests
+are staged with LF bytes so the pinned hashes (for example `cut10c_fixed.json`
+`FIXED_SHA`) validate. `release-manifest.json` records version `1.0.0`, cache
+epoch `v100-1` and per-file SHA-256/size; the ZIP stores forward-slash entry
+names under `larpp1337-v1.0-windows-x64/`.
+`docs/releases.md`, `docs/setup-and-quickstart.md`,
+`docs/faq.md`, `docs/troubleshooting-and-crashes.md`,
+`docs/launchers/README.md`, `README.md`, `THIRD-PARTY.txt` and
+`launcher/distribution/README.txt` are updated for v1.0.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -471,12 +501,29 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   HEAD: `modules::gameinput::overlay::tests::start_held_while_the_chord_is_turned_off_is_released_and_never_sticks`
   ("RB reaches the chord row's tab"). GPU/in-game tests still cannot run on this
   host (no D3D12 device; `0x887E0003`).
+- Launcher v1.0 support: `cargo test -p larp-settings -j 2 legacy` passed
+  (5 passed, including `v09_and_v08_runtimes_are_native_while_v07_and_v06_stay_supported`
+  with the new `v1.0.x` cases); `cargo test -p larp-launcher --lib
+  v09_and_v08_runtimes_verify_natively` passed (now covers `v1.0.0` native and
+  rejects `v1.1.0`).
+- Release `v1.0` build: all release steps completed on this host with exit 0
+  (`runtime-dist` x86-64-v3 Fat LTO, `runtime-znver5` Fat LTO, shader baker,
+  `larp-convert`, `larp-baker`, `scarlett-gut`, `larp-hal`, launcher). The
+  launcher was then rebuilt with the Windows Kits `rc.exe` on `PATH` so its
+  icon, manifest and `1.0.0.0` version resource are embedded; its
+  `--self-test` passed (`PASS v1.0.0 …`). The staged package was validated:
+  every file in `release-manifest.json` matches its SHA-256 and size, the ZIP
+  has 46 forward-slash entries under `larpp1337-v1.0-windows-x64/`, and
+  `SHA256SUMS.txt` matches the ZIP and notes. No in-game/GPU test was possible
+  on this host.
 
 Known gaps:
 
 - `draw::table_memo_tests::a_table_filled_again_gets_a_view_of_the_new_length`
   is `#[ignore = "requires D3D12"]` and still needs a run on real D3D12 hardware.
-- No full release build or in-game runtime test has been done for this pass.
+- No in-game runtime, FPS or GPU memory measurement has been done on real
+  gaming hardware for this pass; the release assets were built and packaged
+  here, not run in the title.
 
 ## Branches
 
