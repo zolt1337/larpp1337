@@ -14,6 +14,8 @@ use crate::{
 
 #[path = "rr_glass.rs"]
 pub(crate) mod glass;
+#[path = "rr_pane_memory.rs"]
+mod pane_memory;
 
 static EXPOSURE_KNEE: OnceLock<AtomicBool> = OnceLock::new();
 
@@ -32,6 +34,14 @@ pub fn exposure_knee_enabled() -> bool {
 
 pub fn set_exposure_knee_enabled(on: bool) {
     exposure_knee_switch().store(on, Relaxed);
+}
+
+pub fn glass_memory_enabled() -> bool {
+    pane_memory::wanted()
+}
+
+pub fn set_glass_memory_enabled(on: bool) {
+    pane_memory::want(on);
 }
 
 fn resolve_options(guided: bool, exposure_knee: bool) -> u32 {
@@ -1629,11 +1639,12 @@ fn geometry_reads(command: usize, size: [u32; 2]) -> Option<([(Option<Surface>, 
     })
 }
 
-pub(crate) const LIVE_SHADERS: [(&str, windows::core::PCSTR); 4] = [
+pub(crate) const LIVE_SHADERS: [(&str, windows::core::PCSTR); 5] = [
     ("rr_resolve", s!("resolve")),
     ("rr_reset", s!("reset")),
     ("rr_pane_resolve", s!("resolve_pane")),
     ("rr_pane_reset", s!("reset_pane")),
+    pane_memory::LIVE,
 ];
 
 pub(crate) fn compile_live_pass(device: &ID3D12Device, source: &str, entry: windows::core::PCSTR) -> Result<Pass, String> {
@@ -1656,8 +1667,11 @@ pub fn opaque_cut_active() -> bool {
 /// Called by the RR startup worker. Publish both pipelines together so a
 /// frame cannot bypass stock before the history reset is available.
 pub(crate) fn prewarm_pipelines(device: &ID3D12Device) {
-    if glass::wanted() {
+    if glass::wanted() || pane_memory::wanted() {
         glass::prewarm(device);
+    }
+    if pane_memory::wanted() {
+        pane_memory::prewarm(device);
     }
     PIPELINES.get_or_init(|| {
         [(RESOLVE, s!("resolve")), (RESET, s!("reset"))].map(|(source, entry)| {
@@ -2587,6 +2601,7 @@ pub struct PaneResolve {
     pub grid: [u32; 2],
     pub reads: [usize; 4],
     pub writes: [usize; 3],
+    pub camera: Option<crate::dlssfg::Camera>,
 }
 
 static PANE_PIPELINES: OnceLock<[Result<Pass, String>; 2]> = OnceLock::new();
@@ -2681,6 +2696,7 @@ fn enqueue_pane<const N: usize, const R: usize, const W: usize>(
     writes: [(Option<Surface>, DXGI_FORMAT); W],
     pane: Option<usize>,
     prepass: Option<Arc<crate::rrhit::PaneNoise>>,
+    camera: Option<crate::dlssfg::Camera>,
 ) -> Result<(), Refused> {
     let device = &crate::host::host().ok_or_else(|| Refused::retry(ResetRefusal::Pipeline, "no host device"))?.device;
     let pass = pane_pipeline(device, pane.is_none()).map_err(Refused::of(ResetRefusal::Pipeline))?;
@@ -2734,8 +2750,11 @@ fn enqueue_pane<const N: usize, const R: usize, const W: usize>(
                 barriers::flush(list);
                 list.mark_work();
                 list.foreign(|| pane_dispatch(list, &pass, lease.slot.as_ref().unwrap(), &words, counter.as_deref()));
-                if let [_, (distance, _), (owners, _), ..] = &reads[..] {
-                    glass::keep(list, device, pane, [words[0], words[1]], distance, owners);
+                if let ([(radiance, _), (distance, _), (owners, _), (exposure, format)], [(Some(spatial), _), _, (history, _)]) =
+                    (&reads[..], &writes[..])
+                {
+                    let light = pane_memory::Light { radiance, exposure: (exposure, *format), spatial, history: history.as_ref(), camera };
+                    glass::keep(list, device, pane, [words[0], words[1]], distance, owners, &light);
                 }
                 state.after_foreign(list);
                 if let (Some(layer), Some(counter), Some(epoch)) = (pane, counter, epoch) {
@@ -2838,7 +2857,7 @@ pub unsafe fn resolve_pane(command: usize, r: PaneResolve, prepass: Arc<crate::r
         pane_shape(&r)?;
         let (reads, writes) = PaneSurfaces::of(&r).all()?;
         let words = [r.size[0], r.size[1], u32::from(writes[2].0.is_some())];
-        enqueue_pane(command, words, reads, writes, Some(r.layer - 1), Some(prepass))
+        enqueue_pane(command, words, reads, writes, Some(r.layer - 1), Some(prepass), r.camera)
     };
     queue_resolve().map_err(|why| failed_pass(why.error))
 }
@@ -2849,7 +2868,7 @@ pub unsafe fn reset_pane_history(command: usize, size: [u32; 2], resources: [usi
         let [a, b] = Surface::make_many(resources);
         let format = DXGI_FORMAT_R32_UINT;
         let writes = [(Some(surface(a, size, format, true)?), format), (Some(surface(b, size, format, true)?), format)];
-        enqueue_pane(command, size, [], writes, None, None)
+        enqueue_pane(command, size, [], writes, None, None, None)
     };
     reset().map_err(|why| {
         failed_pass(why.error);

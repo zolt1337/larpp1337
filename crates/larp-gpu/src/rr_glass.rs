@@ -2,17 +2,17 @@ use super::*;
 
 pub(crate) const PREPASS: &str = "d2b169b82f67ec5b";
 pub(crate) const SURFACE: (usize, u64) = (0, 936);
-const LAYER_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R32G32_UINT;
+pub(super) const LAYER_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R32G32_UINT;
 const GLASS: usize = 0;
 
 static SURFACES: Mutex<Option<(usize, u64)>> = Mutex::new(None);
 static KEPT: Mutex<Option<Arc<Kept>>> = Mutex::new(None);
 static PASSES: OnceLock<[Result<Pass, String>; 2]> = OnceLock::new();
 
-struct Kept {
+pub(super) struct Kept {
     size: [u32; 2],
-    layer: ID3D12Resource,
-    hit: ID3D12Resource,
+    pub(super) layer: ID3D12Resource,
+    pub(super) hit: ID3D12Resource,
     frame: AtomicU64,
 }
 
@@ -59,11 +59,12 @@ fn kept(device: &ID3D12Device, size: [u32; 2]) -> Result<Arc<Kept>, &'static str
 }
 
 fn say(step: &'static str, outcome: Result<(), &'static str>) {
-    static TOLD: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    static TOLD: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
+    let which = ["kept", "described", "remembered"].iter().position(|&known| known == step).unwrap_or(0);
     static MISSED: AtomicU64 = AtomicU64::new(0);
     match outcome {
         Ok(()) => {
-            if !TOLD[usize::from(step == "described")].swap(true, Relaxed) {
+            if !TOLD[which].swap(true, Relaxed) {
                 tracing::info!(step, "RR glass guides: the glass is told to Ray Reconstruction as its own surface");
             }
         }
@@ -76,7 +77,7 @@ fn say(step: &'static str, outcome: Result<(), &'static str>) {
     }
 }
 
-fn dispatch(list: &HostList, pass: &Pass, slot: &PrivateHeap, words: &[u32], size: [u32; 2], outputs: &[&ID3D12Resource]) {
+pub(super) fn dispatch(list: &HostList, pass: &Pass, slot: &PrivateHeap, words: &[u32], size: [u32; 2], outputs: &[&ID3D12Resource]) {
     list.keep(&pass.root);
     list.keep(&pass.pso);
     let cmd = list.list();
@@ -95,13 +96,34 @@ fn dispatch(list: &HostList, pass: &Pass, slot: &PrivateHeap, words: &[u32], siz
     }
 }
 
-pub(super) fn keep(list: &HostList, device: &ID3D12Device, pane: Option<usize>, size: [u32; 2], distance: &Surface, owners: &Surface) {
-    if pane == Some(GLASS) && wanted() {
-        say("kept", keep_surface(list, device, size, distance, owners));
+pub(super) fn keep(
+    list: &HostList,
+    device: &ID3D12Device,
+    pane: Option<usize>,
+    size: [u32; 2],
+    distance: &Surface,
+    owners: &Surface,
+    light: &pane_memory::Light,
+) {
+    if pane != Some(GLASS) || !(wanted() || pane_memory::wanted()) {
+        return;
     }
+    let kept = keep_surface(list, device, size, distance, owners);
+    if let Ok(kept) = kept.as_ref()
+        && pane_memory::wanted()
+    {
+        say("remembered", pane_memory::steady(list, device, size, light, kept));
+    }
+    say("kept", kept.map(drop));
 }
 
-fn keep_surface(list: &HostList, device: &ID3D12Device, size: [u32; 2], distance: &Surface, owners: &Surface) -> Result<(), &'static str> {
+fn keep_surface(
+    list: &HostList,
+    device: &ID3D12Device,
+    size: [u32; 2],
+    distance: &Surface,
+    owners: &Surface,
+) -> Result<Arc<Kept>, &'static str> {
     let noted = SURFACES.lock().unwrap_or_else(|e| e.into_inner()).take();
     let (id, _) = noted
         .filter(|&(_, frame)| frame == crate::frame::current())
@@ -133,8 +155,8 @@ fn keep_surface(list: &HostList, device: &ID3D12Device, size: [u32; 2], distance
         pairs.emit(list, 1);
     });
     kept.frame.store(crate::frame::current(), Relaxed);
-    list.hold(Box::new((lease, kept)));
-    Ok(())
+    list.hold(Box::new((lease, kept.clone())));
+    Ok(kept)
 }
 
 pub(super) fn describe(list: &HostList, size: [u32; 2], depth: &Surface, inverted: bool, camera: &[[[f32; 4]; 4]; 2], outputs: &Arc<Outputs>) {

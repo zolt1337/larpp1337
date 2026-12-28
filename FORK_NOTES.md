@@ -249,6 +249,15 @@ Added in the latest pass over the tree:
   pane-resolve changes stay. New `crates/larp-gpu/src/rr_glass.rs` with two
   runtime-compiled compute shaders.
 
+- `rr`: give glass reflections a short memory so still edges stop shimmering
+  (#1176). A small pass right after pane resolve blends each reflection with
+  what the pane showed the frame before (`0.9` of the old value in tone-mapped
+  light), reprojecting the old value using the last camera, clamping it to
+  the current 5x5 neighbourhood, and leaving/forgetting pixels without a ray.
+  `LARP_RR_GLASS_MEMORY=0` turns it off and `diag.rr_glass_memory` changes it
+  live. New `crates/larp-gpu/src/rr_pane_memory.rs`; pane-resolve dispatch now
+  receives the camera for the memory pass.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -366,6 +375,13 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `rrdecode::frontdoor::glass::tests::glass_in_front_is_told_as_its_own_surface_and_the_rest_is_left_alone_on_d3d12`
   could not run here: no D3D12 host device is available on this machine (same
   environmental failure as the other GPU tests).
+- #1176: `cargo check -p larp-gpu --lib --features larp-formats/bcpack` and
+  `cargo check -p larp --bin larp` passed;
+  `rr_pane_memory::tests::an_image_behind_the_glass_is_found_where_the_last_camera_saw_it`
+  passed and `settings::inbox::tests::the_memory_of_glass_changes_without_a_reset`
+  passed. The D3D12 pane-memory GPU tests need the same unavailable host device
+  and could not run here. (Running all `inbox::tests` in parallel can flake on
+  the shared `last_inbox_seq` static; 41/41 pass with `--test-threads=1`.)
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
