@@ -206,6 +206,19 @@ Added in the latest pass over the tree:
   that switch off. Settings-core and launcher contract copies were updated
   for allowing the unlocker beside Frame Warp.
 
+- `pt`: PT6.3 profile and path-tracing optimizations (#1246). The opt-in
+  `LARP_PT_STABLE=1` profile on NVIDIA Windows defaults the persistent TLAS
+  rebuild cadence to every frame (`LARP_PTLAS_REBUILD_EVERY` still overrides),
+  raises native material records to 256 MiB (`LARP_PC_RECORD_MIB` still
+  overrides), sets separate bounce strength to zero, and selects optional early
+  sun-blocker / guide-fill and filtered contact-AO shaders when DXC is
+  available at build time. Shared changes apply even without the profile:
+  per-list PT material binding lifetimes with batched holds, grouped descriptor
+  row lookups, best-fit live-spare reuse that ages out incompatible pools, a
+  hash filter for PTLAS destinations, fixed-count loop unrolling, `OwenSobol16`,
+  single-proceed occluder queries, early sun-shadow traversal, and a leaner
+  guide-fill shader.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -292,6 +305,19 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   — passed; `larp-settings-core` `mfg_and_warp_exclusions_and_refresh_limit_are_explicit`
   and `exhaustive_pipeline_matrix_has_no_silent_noops_or_broken_fixes` — passed
   in both the workspace and launcher copies (#1124).
+- `larp-gpu` `--lib --features larp-formats/bcpack` targeted tests passed:
+  `rt::live_parts_tests::full_live_spares_adapt_after_a_table_resize`,
+  `rt::ptlas::tests::stable_cadence_keeps_explicit_overrides_and_default_policy`,
+  `rt::ptlas::tests::destination_filter_preserves_colliding_slots_until_last_removal`,
+  `descriptor::host::identity::tests::stable_records_respect_the_native_path_and_explicit_budget`,
+  `draw::pc_pass::native::epoch_tests::view_marks_only_expose_this_draw_when_bindings_shrink_and_grow`,
+  `deferred_batches_belong_to_each_recording_until_clear`, and
+  `pt::tests::guide_holes_misses_and_unknown_geometry_have_distinct_outcomes`
+  (#1246). The optional `pt_stable_shaders` tests and shaders require `DXC` at
+  build time and did not compile on this host; GPU tests such as
+  `pt_material_rotation_preserves_metadata_for_all_recording_lists` and
+  `pt_material_subranges_keep_distinct_rows_until_the_list_is_abandoned` fail
+  here with the environmental D3D12 SDK configuration error `0x887E0003`.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:

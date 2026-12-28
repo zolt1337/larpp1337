@@ -74,7 +74,12 @@ fn explicit_env(name: &str) -> Option<String> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .contains(name);
-    (!from_profile).then(|| std::env::var(name).ok()).flatten()
+    let value = (!from_profile).then(|| std::env::var(name).ok()).flatten();
+    // Keep the Full sun and contact pass. Allow explicit env and INI overrides.
+    if value.is_none() && name == "LARP_PT_GI_BOUNCE_STRENGTH" && super::stable_profile() {
+        return Some("0".into());
+    }
+    value
 }
 
 pub(super) fn boot_profile_mode() -> ProfileMode {

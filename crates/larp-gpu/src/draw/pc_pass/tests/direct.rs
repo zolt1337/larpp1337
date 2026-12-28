@@ -645,8 +645,8 @@ fn pc_direct_verify_counts_a_missing_hold_or_mirror_and_repairs_neither() {
 
     let (copy, address, bytes) = buffer_copy(binding.views[0].view.as_ref().unwrap()).unwrap();
     let held = |list: &HostList| {
-        let version = list.holds(|held: &Arc<Mutex<Vec<Arc<MaterialVersion>>>>| {
-            held.lock().unwrap().iter().any(|held| Arc::ptr_eq(held, binding.record.shared().unwrap()))
+        let version = list.holds(|held: &Vec<Arc<MaterialVersion>>| {
+            held.iter().any(|held| Arc::ptr_eq(held, binding.record.shared().unwrap()))
         });
         [version, copy.refresh_asked(list, address, bytes)]
     };

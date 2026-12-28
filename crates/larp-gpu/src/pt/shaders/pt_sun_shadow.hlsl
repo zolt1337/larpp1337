@@ -135,6 +135,10 @@ float CutoutHits(inout RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query, uint
             counts[STAT_ALPHA_UNKNOWN] += 1u;
         }
     }
+#ifdef PT_SUN_EARLY
+    // Reaching the exact candidate limit is conclusive when traversal is done.
+    if (!query.Proceed()) return last_commit;
+#endif
     query.Abort();
     unknown = true;
     counts[STAT_ALPHA_LIMIT] += 1u;
@@ -143,11 +147,38 @@ float CutoutHits(inout RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query, uint
 
 uint NearBlocker(float3 origin, float3 dir, float least, inout bool unknown,
                  inout uint counts[STAT_WORDS]) {
+#ifdef PT_SUN_EARLY
+    // A receiver backface may be ignored only below 0.4 m. The
+    // restart then advances by 1 mm. A confirmed caster beyond both
+    // limits still blocks the ray whichever primitive was nearest.
+    bool fast = sun_hit_record_count != 0u;
+    for (uint walk = fast ? 0u : 1u; walk < 3u; ++walk) {
+        static const uint FINAL_WALK = 2u;
+#else
     for (uint walk = 0u; walk < 2u; ++walk) {
+        static const uint FINAL_WALK = 1u;
+#endif
         RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
         RayDesc ray = MakeRay(origin, dir, least, FAR_RAY);
+#ifdef PT_SUN_EARLY
+        uint traversal = walk == 0u ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE;
+        query.TraceRayInline(near_scene, traversal, NEAR_MASK, ray);
+        bool unresolved = false;
+        float cutout = CutoutHits(query, 0u, ray, unresolved, counts);
+        if (walk == 0u) {
+            // Keep the original closest-hit walk for near self-hits,
+            // inconclusive alpha traversal and unavailable hit records.
+            if (!unresolved) {
+                if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) return HIT_CLEAR;
+                if (query.CommittedRayT() >= 0.402) return HIT_BLOCKED;
+            }
+            continue;
+        }
+        unknown = unknown || unresolved;
+#else
         query.TraceRayInline(near_scene, RAY_FLAG_NONE, NEAR_MASK, ray);
         float cutout = CutoutHits(query, 0u, ray, unknown, counts);
+#endif
         if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) return HIT_CLEAR;
 
         float t = query.CommittedRayT();
@@ -158,7 +189,7 @@ uint NearBlocker(float3 origin, float3 dir, float least, inout bool unknown,
             counts[STAT_UNKNOWN_RECORD] += 1u;
             return HIT_UNKNOWN;
         }
-        if (walk == 1u || (pt_hit_records.Load(PT_HIT_RECORD_BYTES * record) & (1u << 13u)) == 0u) return HIT_BLOCKED;
+        if (walk == FINAL_WALK || (pt_hit_records.Load(PT_HIT_RECORD_BYTES * record) & (1u << 13u)) == 0u) return HIT_BLOCKED;
         counts[STAT_RECEIVER_SKIPPED] += 1u;
         least = t + 0.001;
     }
@@ -249,7 +280,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     counts[STAT_LIVE_PARALLAX] = parallax > 0.0 ? 1u : 0u;
     float visible = 0.0;
     for (uint i = 0u; i < samples; ++i) {
-        visible += SampleVisibility(origin, SampleCone(OwenSobol2(i, seeds), to_sun, t, bt), least, stock, counts);
+        visible += SampleVisibility(origin, SampleCone(OwenSobol16(i, seeds), to_sun, t, bt), least, stock, counts);
     }
     visible = lerp(stock * stock, visible / float(samples), weight);
     mask_out[px] = sqrt(saturate(visible));

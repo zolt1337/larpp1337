@@ -7463,6 +7463,19 @@ fn planes_sent(deferred: &mut Deferred, number: u64) {
 }
 
 impl Deferred {
+    /// Only the list owns the batch. A recorder may forget the slot before
+    /// submission, or supply an obsolete slot after a reset.
+    fn hold_in_batch<T: Send + 'static>(&mut self, slot: &mut Option<usize>, value: T) {
+        if let Some(index) = *slot
+            && let Some(batch) = self.held.get_mut(index).and_then(|held| held.downcast_mut::<Vec<T>>())
+        {
+            batch.push(value);
+            return;
+        }
+        *slot = Some(self.held.len());
+        self.held.push(Box::new(vec![value]));
+    }
+
     /// Holds `buffer` (`size` bytes of upload memory) until the list is
     /// reset. When `mapped != 0`, `clear()` returns `(buffer, mapped, size)`
     /// to `UPLOAD_POOL` (Loom C60) once the list's GPU flight completes.
@@ -7623,6 +7636,37 @@ impl<K, S: Default> Reuse for std::collections::HashSet<K, S> {
             self.clear();
         }
     }
+}
+
+#[test]
+fn deferred_batches_belong_to_each_recording_until_clear() {
+    use std::sync::Arc;
+    let (mut first, mut other) = (Deferred::default(), Deferred::default());
+    let (a, b) = (Arc::new(1), Arc::new(2));
+    let mut slot = None;
+    first.hold_in_batch(&mut slot, Arc::clone(&a));
+    first.held.push(Box::new(7u32));
+    first.hold_in_batch(&mut slot, Arc::clone(&b));
+    assert_eq!(first.held.len(), 2);
+
+    // Leaving the recorder drops only its hint, even for an abandoned list.
+    slot = None;
+    other.hold_in_batch(&mut slot, Arc::clone(&a));
+    assert_eq!((Arc::strong_count(&a), Arc::strong_count(&b)), (3, 2));
+    first.clear();
+    assert_eq!((Arc::strong_count(&a), Arc::strong_count(&b)), (2, 1));
+    other.clear();
+    assert_eq!(Arc::strong_count(&a), 1);
+
+    // An old index may now be missing or occupied by an unrelated hold.
+    other.hold_in_batch(&mut slot, Arc::clone(&a));
+    other.clear();
+    other.held.push(Box::new(9u32));
+    other.hold_in_batch(&mut slot, Arc::clone(&b));
+    assert_eq!(slot, Some(1));
+    assert_eq!(other.held[0].downcast_ref::<u32>(), Some(&9));
+    other.clear();
+    assert_eq!((Arc::strong_count(&a), Arc::strong_count(&b)), (1, 1));
 }
 
 impl Drop for Deferred {
@@ -21615,6 +21659,12 @@ impl HostList {
     /// running).
     pub(crate) fn hold(&self, thing: Box<dyn std::any::Any + Send>) {
         self.deferred().held.push(thing);
+    }
+
+    /// Like [`Self::hold`], batching under the recording guard without a separate lock.
+    #[inline]
+    pub(crate) fn hold_in_batch<T: Send + 'static>(&self, slot: &mut Option<usize>, value: T) {
+        self.deferred().hold_in_batch(slot, value);
     }
 
     /// The title's occlusion queries on the list (`crate::query`).

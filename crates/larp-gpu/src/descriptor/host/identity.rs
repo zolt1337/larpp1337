@@ -16,7 +16,13 @@ pub(crate) mod rig;
 mod tests;
 
 fn material_record_dwords() -> u32 {
-    record_dwords_for(std::env::var("LARP_PC_RECORD_MIB").ok().as_deref(), crate::pc_bindless::native_emit())
+    let mib = std::env::var("LARP_PC_RECORD_MIB").ok();
+    profile_record_dwords(mib.as_deref(), crate::pc_bindless::native_emit(), crate::pt::stable_profile())
+}
+
+fn profile_record_dwords(mib: Option<&str>, native: bool, stable: bool) -> u32 {
+    let default = (native && stable).then_some("256");
+    record_dwords_for(mib.or(default), native)
 }
 
 fn record_dwords_for(asked_mib: Option<&str>, native_emit: bool) -> u32 {
@@ -98,7 +104,7 @@ unsafe impl Send for PtSlotMetaTable {}
 unsafe impl Sync for PtSlotMetaTable {}
 
 impl PtSlotMetaTable {
-    fn new(host: &crate::host::Host) -> Option<Self> {
+    fn new(host: &crate::host::Host) -> Option<Arc<Self>> {
         let count = PORTABLE_VIEWS;
         let dwords = count.checked_mul(3)?;
         let (buffer, card) = zeroed_words(host, "pt slot residency metadata", dwords)?;
@@ -106,7 +112,7 @@ impl PtSlotMetaTable {
         if gpu == 0 {
             return None;
         }
-        Some(Self { buffer, card, gpu, count })
+        Some(Arc::new(Self { buffer, card, gpu, count }))
     }
 
     fn set(&self, slot: u32, meta: crate::pt::PtSlotMeta) {
@@ -127,7 +133,10 @@ impl PtSlotMetaTable {
 
 const PT_MATERIAL_RAW_MAX: u64 = 512 << 20;
 
+// The cache and each recording list own the binding. Holding the buffer
+// alone would not protect its mapped residency row during a table change.
 struct PtMaterialBinding {
+    table: Arc<PtSlotMetaTable>,
     handle: PcViewHandle,
     resource: ID3D12Resource,
     start: u64,
@@ -138,6 +147,10 @@ struct PtMaterialBinding {
 
 impl Drop for PtMaterialBinding {
     fn drop(&mut self) {
+        // All lists that acquired this slot have landed or been abandoned.
+        // Clear its row while the slot still belongs to this binding. The
+        // pool's LiveTracker continues to govern descriptor reclamation.
+        self.table.set(self.handle.index(), crate::pt::PtSlotMeta::invalid());
         let _ = self.pool.retire_direct_slot(self.handle, crate::pc_bindless::QueueFences::NONE);
     }
 }
@@ -423,8 +436,8 @@ pub(crate) struct IdentityHeap {
     raw_identity: u32,
     pub(super) raw_record_tags: Arc<[AtomicU32]>,
     pub(super) raw_page_links: Box<[AtomicU64]>,
-    pt_slot_meta: OnceLock<PtSlotMetaTable>,
-    pt_material_view: Mutex<Option<PtMaterialBinding>>,
+    pt_slot_meta: OnceLock<Arc<PtSlotMetaTable>>,
+    pt_material_view: Mutex<Option<Arc<PtMaterialBinding>>>,
 }
 
 pub(crate) struct PcView {
@@ -727,9 +740,6 @@ impl IdentityHeap {
         }
     }
 
-    /// Publishes or reuses a persistent `RawBuffer` SRV in the main Identity heap over the
-    /// resolved title material table shadow (`*[0x75df140]`), updates its `PtSlotMeta` entry,
-    /// keeps both backing buffers alive on `list`, and returns `(material_slot, meta_gpu, meta_count)`.
     pub(crate) fn read_pt_slot_meta(&self, slot: u32) -> Option<crate::pt::PtSlotMeta> {
         let table = self.pt_slot_meta.get()?;
         if slot >= table.count {
@@ -750,6 +760,8 @@ impl IdentityHeap {
         Some((table.gpu, table.count))
     }
 
+    /// Publishes or reuses a persistent material SRV. Each acquiring list
+    /// keeps the descriptor, its metadata row and both buffers together.
     pub(crate) fn ensure_pt_material_view(
         &self,
         list: &crate::host::HostList,
@@ -771,7 +783,7 @@ impl IdentityHeap {
         let total = len + u64::from(raw_bias);
         let buf_raw = shadow.buffer.as_raw();
 
-        let slot = {
+        let (binding, previous) = {
             let mut guard = self.pt_material_view.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(ref cur) = *guard
                 && cur.resource.as_raw() == buf_raw
@@ -779,7 +791,8 @@ impl IdentityHeap {
                 && cur.bytes == total
                 && cur.raw_bias == raw_bias
             {
-                cur.handle.index()
+                // Acquire before unlocking, including on a cache hit.
+                (Arc::clone(cur), None)
             } else {
                 let handle = self
                     .alloc_pt_view(ViewKind::RawBuffer, |cpu| {
@@ -807,7 +820,8 @@ impl IdentityHeap {
                         "PT material table bound in Identity heap"
                     );
                 }
-                let prev = guard.replace(PtMaterialBinding {
+                let binding = Arc::new(PtMaterialBinding {
+                    table: Arc::clone(table),
                     handle,
                     resource: shadow.buffer.clone(),
                     start,
@@ -815,13 +829,16 @@ impl IdentityHeap {
                     raw_bias,
                     pool: self.shared_pool(),
                 });
-                if let Some(old) = prev {
-                    table.set(old.handle.index(), crate::pt::PtSlotMeta::invalid());
-                    drop(old);
-                }
-                idx
+                let prev = guard.replace(Arc::clone(&binding));
+                (binding, prev)
             }
         };
+        // Release outside the cache lock. Earlier command lists may still own this row.
+        drop(previous);
+        let slot = binding.handle.index();
+        if list.first(Arc::as_ptr(&binding) as usize) {
+            list.hold(Box::new(binding));
+        }
         list.keep(&shadow.buffer);
         if let Some(lease) = shadow.direct() {
             list.hold(Box::new(Arc::clone(lease)));

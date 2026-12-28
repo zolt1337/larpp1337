@@ -26,6 +26,19 @@ pub use scene::{
     supported_bins_all, supported_bins_empty, supported_bins_from_slice, supported_bins_standard,
 };
 
+/// Process-wide opt-in. The material heap and TLAS policy are initialized
+/// once, so changing the in-game PT mode does not resize live allocations.
+pub(crate) fn stable_profile() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| config::opted_in(std::env::var_os("LARP_PT_STABLE").as_deref()))
+        && larp_shader_abi::emit::settings::host_nvidia_windows()
+}
+
+pub(super) fn filtered_contacts_enabled() -> bool {
+    std::env::var_os("LARP_PT_AO_FILTERED")
+        .map_or_else(stable_profile, |v| config::opted_in(Some(&v)))
+}
+
 pub use config::{ProfileMode, note_profile_var, profile_vars};
 pub use switches::{
     gi_only_asked, gi_only_available, gi_only_enabled, hit_scene_hooked, hit_scene_needed,

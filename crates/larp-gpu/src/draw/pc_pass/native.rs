@@ -605,9 +605,7 @@ impl Point {
         emptied(&mut self.spans, most);
         emptied(&mut self.held_tables, most);
         emptied(&mut self.held_loose, most);
-        self.uses.resize(meta.bindings.len(), ViewUse::default());
-        self.used.clear();
-        self.used.resize(self.uses.len().div_ceil(64), 0);
+        self.reset_view_uses(meta.bindings.len());
         emptied(&mut self.told, self.used.len());
         emptied(&mut self.declares, most);
         emptied(&mut self.wants, most);
@@ -770,6 +768,18 @@ impl Point {
         for held in &self.held_loose {
             held.ask(pass, slots, stale & (1 << LOOSE) != 0);
         }
+    }
+
+    #[inline]
+    fn reset_view_uses(&mut self, bindings: usize) {
+        // ViewUse contains plain values. Only the bit set by note_use, after
+        // writing the slot, makes a value live. Keep the high-water mark to
+        // avoid filling dormant slots when consecutive plans differ in size.
+        if self.uses.len() < bindings {
+            self.uses.resize(bindings, ViewUse::default());
+        }
+        self.used.clear();
+        self.used.resize(bindings.div_ceil(64), 0);
     }
 
     fn note_use(&mut self, at: usize, used: ViewUse) {
@@ -1406,46 +1416,50 @@ impl State {
         &self, heads: &mut [Head], pass: &Pass<'_>, reads: &[crate::pipeline::pc_root::PcTableRead],
         producer: Option<Producer<'_>>, mut global: impl FnMut(u8, u32, u64) -> Result<(), Fallback>,
     ) -> Result<(), Fallback> {
-        let mut last = None;
-        for (head, read) in heads.iter_mut().zip(reads) {
-            let rows = match last {
-                Some((slot, ref rows)) if slot == read.table_slot => rows,
-                _ => {
-                    let rows = match producer {
-                        Some(source) => source.rows(self, read.table_slot)?,
-                        None => self.native_rows(pass.compute, read.table_slot)?,
-                    };
-                    &last.insert((read.table_slot, rows)).1
-                }
+        debug_assert_eq!(heads.len(), reads.len());
+        let mut remaining = heads;
+        for batch in reads.chunk_by(|a, b| a.table_slot == b.table_slot) {
+            let slot = batch[0].table_slot;
+            let (out, tail) = remaining.split_at_mut(batch.len());
+            remaining = tail;
+            let rows = match producer {
+                Some(source) => source.rows(self, slot)?,
+                None => self.native_rows(pass.compute, slot)?,
             };
-            let offset = u64::from(read.entry) * TITLE_RECORD_BYTES;
-            let (at, record) = match *rows {
-                Rows::Unset => {
-                    *head = Head::default();
-                    continue;
-                }
+            match rows {
+                Rows::Unset => out.fill(Head::default()),
                 Rows::Producer(rows) => {
-                    let row = rows.get(read.entry as usize).copied().filter(|r| r[0] != UNNAMED_ROW).unwrap_or_default();
-                    *head = Head::of_row(pass.pc, 0, row);
-                    continue;
+                    for (head, read) in out.iter_mut().zip(batch) {
+                        let row = rows.get(read.entry as usize).copied().filter(|r| r[0] != UNNAMED_ROW).unwrap_or_default();
+                        *head = Head::of_row(pass.pc, 0, row);
+                    }
                 }
-                Rows::Frozen(frozen) => (frozen.handle + offset, frozen.row(read.entry).ok_or(Fallback::Unlinked)?),
-                Rows::Global(now, table) => (table + offset, now.row(read.entry).ok_or(Fallback::Unlinked)?),
+                Rows::Frozen(frozen) => {
+                    for (head, read) in out.iter_mut().zip(batch) {
+                        let at = frozen.handle + u64::from(read.entry) * TITLE_RECORD_BYTES;
+                        *head = Head::of_row(pass.pc, at, frozen.row(read.entry).ok_or(Fallback::Unlinked)?);
+                    }
+                }
                 Rows::Title(table) => {
-                    let at = table + offset;
-                    (at, crate::descriptor::read_filled_record(at))
+                    for (head, read) in out.iter_mut().zip(batch) {
+                        let at = table + u64::from(read.entry) * TITLE_RECORD_BYTES;
+                        *head = Head::of_row(pass.pc, at, crate::descriptor::read_filled_record(at));
+                    }
                 }
-            };
-            *head = Head::of_row(pass.pc, at, record);
-            if let Rows::Global(now, _) = *rows {
-                let slot = usize::from(read.table_slot);
-                if let Some(Described::Persistent(at)) =
-                    self.table_slots[usize::from(pass.compute)].get(slot).map(|slot| slot.described)
-                {
-                    global(read.table_slot, at, now.published)?;
-                }
-                if !now.stands() {
-                    return Err(Fallback::GlobalUncertified);
+                Rows::Global(now, table) => {
+                    // One table slot, one snapshot, one registration. Still
+                    // check publication after every individual descriptor read.
+                    let described = self.table_slots[usize::from(pass.compute)].get(usize::from(slot)).map(|s| s.described);
+                    for (i, (head, read)) in out.iter_mut().zip(batch).enumerate() {
+                        let at = table + u64::from(read.entry) * TITLE_RECORD_BYTES;
+                        *head = Head::of_row(pass.pc, at, now.row(read.entry).ok_or(Fallback::Unlinked)?);
+                        if i == 0 && let Some(Described::Persistent(index)) = described {
+                            global(slot, index, now.published)?;
+                        }
+                        if !now.stands() {
+                            return Err(Fallback::GlobalUncertified);
+                        }
+                    }
                 }
             }
         }
@@ -2422,6 +2436,21 @@ mod epoch_tests {
         assert_eq!(point.generations[0], 0, "alias must never overwrite the earlier snapshot");
         assert_eq!(point.capture_snapshot(&views, 9, 55, Capture::Own(1)), Err(Site::Recheck.into()));
         assert_eq!(point.generations[1], UNCAPTURED, "out-of-bounds fails closed without writing 0");
+    }
+
+    #[test]
+    fn view_marks_only_expose_this_draw_when_bindings_shrink_and_grow() {
+        let mut point = Point::default();
+        for (len, at) in [(131, 130), (1, 0), (65, 64), (64, 63), (0, 0), (131, 0)] {
+            point.reset_view_uses(len);
+            assert_eq!(point.used.len(), len.div_ceil(64));
+            assert_eq!(Point::uses(&point.uses, &point.used).count(), 0);
+            if len > 0 {
+                point.note_use(at, ViewUse { index: len as u32, ..ViewUse::default() });
+                let entries: Vec<_> = Point::uses(&point.uses, &point.used).map(|(i, v)| (i, v.index)).collect();
+                assert_eq!(entries, [(at, len as u32)]);
+            }
+        }
     }
 
     #[test]

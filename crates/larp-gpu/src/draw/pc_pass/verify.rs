@@ -1157,9 +1157,7 @@ impl Check<'_> {
     fn version_held(&self, version: &Arc<MaterialVersion>) -> bool {
         let list = self.pass.list;
         list.holds(|held: &Arc<MaterialVersion>| Arc::ptr_eq(held, version))
-            || list.holds(|held: &Arc<Mutex<Vec<Arc<MaterialVersion>>>>| {
-                held.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|held| Arc::ptr_eq(held, version))
-            })
+            || list.holds(|held: &Vec<Arc<MaterialVersion>>| held.iter().any(|held| Arc::ptr_eq(held, version)))
     }
 
     fn view(&self, shown: &DirectView, row: &Row, differences: &mut Differences) {

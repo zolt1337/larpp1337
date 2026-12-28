@@ -1629,6 +1629,142 @@ fn half_plane(y: f32, edge: f32, to: f32) -> [[f32; 3]; 3] {
     [[edge, y, -400.0], [edge, y, 400.0], [to, y, 0.0]]
 }
 
+#[cfg(pt_stable_shaders)]
+#[test]
+#[ignore = "requires a ray tracing tier 1.1 device"]
+fn pt_contact_filter_preserves_light_and_reduces_variance() {
+    let mut bench = bench();
+    let host = bench.host;
+    let passes = Passes::of_shaders(&host.device, gpu::SHADERS).unwrap();
+    let variants = gpu::profile_shaders(false, true);
+    for (i, shader) in variants.iter().enumerate() {
+        assert_eq!(shader.1 != gpu::SHADERS[i].1, i == Lane::Indirect as usize);
+    }
+    let filtered = if super::filtered_contacts_enabled() {
+        Passes::new(&host.device).unwrap()
+    } else {
+        Passes::of_shaders(&host.device, variants).unwrap()
+    };
+    let size = [SIDE; 2];
+    let camera = TestCamera {
+        eye: [100.0, 200.0, 50.0],
+        ..TestCamera::looking([0.0, 1.0, 0.0], TITLE_PLANES, 60.0, 1.0)
+    };
+    let lens = camera.title_lens(size);
+    let [num, mul, add] = lens.depth;
+    let wall_depth = (num / WALL - add) / mul;
+
+    // A one-pixel foreground strip stands in front of the blocker. It must
+    // remain clear even between two occluded samples in the same tile.
+    let index = |x: usize, y: usize| y * SIDE as usize + x;
+    let strip = 11;
+    let front = (num / (BLOCKERS - 0.5) - add) / mul;
+    let depth = bench.picture(DXGI_FORMAT_R32_FLOAT, |x, y| {
+        let d = if is_sky(index(x, y)) {
+            0.0
+        } else if x == strip {
+            front
+        } else {
+            wall_depth
+        };
+        d.to_le_bytes().to_vec()
+    });
+    let title_normals = bench.picture(DXGI_FORMAT_R8G8B8A8_UNORM, |_, _| {
+        vec![0xAB, 0x00, 0x08, 0x00]
+    });
+    let stock_light = |i: usize| {
+        if i % 2 == 0 {
+            shared_exponent([256, 128, 64], 16)
+        } else {
+            shared_exponent([64, 128, 256], 18)
+        }
+    };
+    let light = bench.picture(DXGI_FORMAT_R9G9B9E5_SHAREDEXP, |x, y| {
+        stock_light(index(x, y)).to_vec()
+    });
+    let left = half_plane(BLOCKERS, at_wall(EDGE), -600.0);
+    let near = bench.scene(&[Sheet::new(left, true, BOUNCE_INSTANCE)]);
+    let whole = |resource, format| Source { resource, format };
+    let scene_depth = Source::new(&depth, gpu::depth_view, size).unwrap();
+    let packed = whole(&title_normals, DXGI_FORMAT_R8G8B8A8_UNORM);
+    let light_reads = [
+        scene_depth,
+        packed,
+        whole(&light, DXGI_FORMAT_R9G9B9E5_SHAREDEXP),
+    ];
+    let raw = Studio {
+        passes: &passes,
+        standalone: None,
+        lens,
+        scene: Scene { near, far: None },
+        reads: light_reads,
+        bound: STOCK_HITS,
+    };
+    let smooth = Studio {
+        passes: &filtered,
+        ..raw
+    };
+    let mut a = Ring::new(Lane::Indirect, size, 8);
+    let mut b = Ring::new(Lane::Indirect, size, 8);
+    let params = Params::default();
+    let shots: Vec<_> = (0..8)
+        .map(|frame| {
+            let first = raw.shoot(&mut bench, &mut a, &params, [0.0; 3], frame);
+            let second = smooth.shoot(&mut bench, &mut b, &params, [0.0; 3], frame);
+            (first, second)
+        })
+        .collect();
+    bench.list.close();
+    host.wait_for_t4_test(&[&bench.list]);
+    let errors = debug_errors(&host.device);
+    assert!(errors.is_empty(), "{errors:#?}");
+    // Estimate noise in contact visibility, independent of alternating
+    // input colors. Also bound any change in mean illumination.
+    let mut previous = vec![[0.0f64; 2]; PIXELS];
+    let mut squared = [0.0f64; 2];
+    let mut sum = [0.0f64; 2];
+    let mut pixels = 0;
+    let mut pairs = 0;
+    for (frame, (first, second)) in shots.iter().enumerate() {
+        let counts = first.slot.counts();
+        assert!(counts[2] > 0);
+        assert_eq!(&counts[..3], &second.slot.counts()[..3]);
+        let before = unhalf_all(&first.texels(Lane::Indirect));
+        let after = unhalf_all(&second.texels(Lane::Indirect));
+        for (i, prev) in previous.iter_mut().enumerate() {
+            let stock = from_shared_exponent(&stock_light(i));
+            let out = &after[i * 4..][..4];
+            if is_sky(i) || column(i) == strip {
+                assert_eq!(out, &stock[..], "unoccluded pixel {i}");
+                continue;
+            }
+            assert_eq!(out[3], 1.0);
+            let kept = out[0] / stock[0];
+            assert!((0.599..=1.001).contains(&kept));
+            for c in 1..3 {
+                assert!((out[c] / stock[c] - kept).abs() <= 0.001);
+            }
+            if column(i) < UNDER_THE_BLOCKER && row(i) >= SKY_ROWS + 2 {
+                let current = [f64::from(before[i * 4] / stock[0]), f64::from(kept)];
+                for k in 0..2 {
+                    sum[k] += current[k];
+                    if frame > 0 {
+                        squared[k] += (current[k] - prev[k]).powi(2);
+                    }
+                }
+                *prev = current;
+                pixels += 1;
+                pairs += usize::from(frame > 0);
+            }
+        }
+    }
+    let mean = sum.map(|v| v / pixels as f64);
+    let rms = squared.map(|v| (v / pairs as f64).sqrt());
+    println!("contact visibility: {pairs} pixel pairs, mean {mean:?}, temporal RMS {rms:?}");
+    assert!((mean[0] - mean[1]).abs() < 0.01);
+    assert!(rms[0] > 0.01 && rms[1] < rms[0] * 0.8);
+}
+
 #[test]
 #[ignore = "requires a ray tracing tier 1.1 device; run alone with LARP_D3D12_DEBUG=1 LARP_D3D12_GBV=1 LARP_D3D12_DRED=1"]
 fn pt_hw_rayquery_smoke() {
@@ -1770,6 +1906,16 @@ fn pt_hw_rayquery_smoke() {
     let light_one = indirect.shoot(&mut bench, &mut lights, &one, [0.0; 3], 5);
     let light_split = indirect.shoot(&mut bench, &mut lights, &split, [0.0; 3], 5);
     let light_weak = indirect.shoot(&mut bench, &mut lights, &weak, [0.0; 3], 5);
+    // CONTACT_LEVELS encodes integer hit counts. Keep a raw reference for that
+    // assertion when testing the spatial resolve through the runtime switch.
+    let reference = (cfg!(pt_stable_shaders)
+        && super::filtered_contacts_enabled()
+        && std::env::var_os("LARP_PT_TEST_SHADERS").is_none())
+        .then(|| Passes::of_shaders(&host.device, gpu::SHADERS).unwrap());
+    let raw_light = reference.as_ref().map(|passes| {
+        let raw = Studio { passes, ..studio(scene, light_reads) };
+        raw.shoot(&mut bench, &mut lights, &traced, [0.0; 3], 5)
+    });
 
     let standalone_pass = gpu::make_pass(&host.device, gpu::STANDALONE_SHADER).expect("the pipeline");
     let mut alone = Ring::new(Lane::Indirect, size, 8);
@@ -1883,6 +2029,10 @@ fn pt_hw_rayquery_smoke() {
         .flat_map(|i| from_shared_exponent(&stock_light(i)))
         .collect();
     let light_pixels = unhalf_all(&light_traced.texels(Lane::Indirect));
+    let raw_pixels = raw_light.as_ref().map(|shot| {
+        assert_eq!(&shot.slot.counts()[..3], &light_traced.slot.counts()[..3]);
+        unhalf_all(&shot.texels(Lane::Indirect))
+    });
     let mut darkest = 1f32;
     let (mut blocked, mut rays) = (0, 0);
     for i in 0..PIXELS {
@@ -1900,10 +2050,12 @@ fn pt_hw_rayquery_smoke() {
             );
         }
         assert_eq!(found[3], 1.0);
+        assert!((0.599..=1.001).contains(&kept));
+        let raw = raw_pixels.as_ref().map_or(kept, |pixels| pixels[i * 4] / stock[0]);
         let hits = CONTACT_LEVELS
             .iter()
-            .position(|level| (kept - level).abs() < 0.005);
-        let hits = hits.unwrap_or_else(|| panic!("contact {},{}: {kept}", column(i), row(i)));
+            .position(|level| (raw - level).abs() < 0.005);
+        let hits = hits.unwrap_or_else(|| panic!("contact {},{}: {raw}", column(i), row(i)));
         darkest = darkest.min(kept);
         if column(i) < UNDER_THE_BLOCKER {
             blocked += hits;
@@ -2275,12 +2427,15 @@ fn guide_holes_misses_and_unknown_geometry_have_distinct_outcomes() {
         "stock > HOLE",
         "uncertain < t ? FOUND_UNKNOWN",
         "found == FOUND_NOTHING && Has(FAR_BOUND)",
-        "found == FOUND_NOTHING) hit_out[px] = SKY_HIT",
+        "if (found == FOUND_NOTHING) return SKY_HIT;",
+        "return found == FOUND_OPAQUE ? hit_t : stock;",
+        "hit_out[id.xy] = GuideDistance(id.xy);",
         "reflect(-to_eye, N)",
         "0xD5u",
     ] {
         assert!(src.contains(guard), "{guard}");
     }
+    assert_eq!(src.matches("hit_out[").count(), 1);
     let common = include_str!("shaders/pt_common.hlsli");
     assert!(common.contains("SKY_HIT       = 65504.0"));
     assert_eq!(unhalf(half(65504.)), 65504.);
@@ -3790,5 +3945,17 @@ fn a_new_owner_releases_only_the_outputs_it_does_not_trace() {
     );
 }
 
+#[cfg(pt_stable_shaders)]
+#[test]
+fn stable_shaders_leave_bounce_and_explicit_filter_override_alone() {
+    for stable in [false, true] {
+        for filter in [false, true] {
+            let shaders = gpu::profile_shaders(stable, filter);
+            for (i, changed) in [stable, filter, stable, false].into_iter().enumerate() {
+                assert_eq!(shaders[i].1 != gpu::SHADERS[i].1, changed);
+            }
+        }
+    }
+}
 #[cfg(screen_ao_shader)]
 mod screen_ao;

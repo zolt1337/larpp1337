@@ -120,6 +120,9 @@ float NearWeight(float3 P) {
 bool Counts(uint2 px) { return all((px & 15u) == 0u); }
 
 void AddCounts(uint counts[STAT_WORDS]) {
+#ifdef PT_FIXED_COUNTS
+    [unroll]
+#endif
     for (uint i = 0u; i < STAT_TICK; ++i) {
         if (counts[i] != 0u) stats.InterlockedAdd(4u * i, counts[i]);
     }
@@ -179,6 +182,14 @@ uint SobolSecondReversed(uint index) {
 
 float2 OwenSobol2(uint index, uint2 seeds) {
     return float2(ToUnit(OwenScramble(index, seeds.x)), ToUnit(OwenScramble(SobolSecondReversed(index), seeds.y)));
+}
+
+// For loops capped at 16 samples. The first four bit-reversed direction
+// numbers of dimension two are 1, 3, 5, 15. Fold their XOR without the
+// variable-trip loop. Keep OwenSobol2 for unbounded history indices.
+float2 OwenSobol16(uint index, uint2 seeds) {
+    uint second = index ^ (((index >> 1u) ^ (index >> 2u)) & 1u) ^ ((index >> 3u) * 7u);
+    return float2(ToUnit(OwenScramble(index, seeds.x)), ToUnit(OwenScramble(second, seeds.y)));
 }
 
 void Basis(float3 n, out float3 t, out float3 bt) {

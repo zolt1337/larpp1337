@@ -157,12 +157,7 @@ impl PcRecorder {
     }
 
     fn hold_version(&mut self, list: &HostList, version: &Arc<MaterialVersion>) {
-        let versions = self.list_versions.get_or_insert_with(|| {
-            let versions = Arc::default();
-            list.hold(Box::new(Arc::clone(&versions)));
-            versions
-        });
-        versions.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::clone(version));
+        list.hold_in_batch(&mut self.list_versions, Arc::clone(version));
     }
 }
 

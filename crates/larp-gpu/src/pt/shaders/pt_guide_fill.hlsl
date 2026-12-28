@@ -1,3 +1,4 @@
+#define PT_FIXED_COUNTS
 #include "pt_common.hlsli"
 
 Texture2D<float>   in_hit  : register(t2);
@@ -30,44 +31,47 @@ uint Nearest(RaytracingAccelerationStructure scene, RayDesc ray, out float t) {
     return uncertain < t ? FOUND_UNKNOWN : hit ? FOUND_OPAQUE : FOUND_NOTHING;
 }
 
-[RootSignature(PT_ROOT)]
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
-    uint2 px = id.xy;
-    if (any(px >= size)) return;
+float GuideDistance(uint2 px) {
     float stock = Has(STOCK_HITS) ? in_hit.Load(int3(px, 0)) : 0.0;
+    if (LeftOfDivider(px)) return stock;
     float depth = DepthAt(px);
-    hit_out[px] = stock;
-    if (LeftOfDivider(px)) return;
-    if (IsSky(depth)) {
-        hit_out[px] = SKY_HIT;
-        return;
-    }
+    if (IsSky(depth)) return SKY_HIT;
+    // A native hit needs neither the guide texture nor another ray.
+    [branch] if (stock > HOLE) return stock;
     float4 surface = in_normal.Load(int3(px, 0));
     float roughness = saturate(surface.w);
     float len2 = dot(surface.xyz, surface.xyz);
-    if (!(roughness < glossy_roughness) || stock > HOLE || !(len2 > 0.25)) return;
+    if (!(roughness < glossy_roughness) || !(len2 > 0.25)) return stock;
 
     float z = LinearZ(depth);
     float3 P = Position(px, z);
     float3 N = surface.xyz / sqrt(len2);
     float3 to_eye = -normalize(P);
-    if (!(dot(to_eye, N) > 0.0)) return;
+    if (!(dot(to_eye, N) > 0.0)) return stock;
     float3 dir = reflect(-to_eye, N);
     float3 Ng = GeometricNormal(px, z, P, N);
-    if (!(dot(dir, Ng) > 0.0)) return;
+    if (!(dot(dir, Ng) > 0.0)) return stock;
     float3 origin = BiasedOrigin(P, Ng, z);
     float hit_t;
     uint found = Nearest(near_scene, MakeRay(origin, dir, RAY_START, NEAR_RAY), hit_t);
     if (found == FOUND_NOTHING && Has(FAR_BOUND)) {
         found = Nearest(far_scene, MakeRay(origin, dir, SphereExit(origin, dir), FAR_RAY), hit_t);
     }
-    if (found == FOUND_OPAQUE) hit_out[px] = hit_t;
-    if (found == FOUND_NOTHING) hit_out[px] = SKY_HIT;
     if (Counts(px)) {
         uint counts[STAT_WORDS] = (uint[STAT_WORDS])0;
-        counts[found == FOUND_OPAQUE ? STAT_HIT : found == FOUND_UNKNOWN ? STAT_UNKNOWN : STAT_MISS] = 1u;
+        counts[STAT_HIT] = uint(found == FOUND_OPAQUE);
+        counts[STAT_UNKNOWN] = uint(found == FOUND_UNKNOWN);
+        counts[STAT_MISS] = uint(found == FOUND_NOTHING);
         counts[STAT_TOTAL] = 1u;
         AddCounts(counts);
     }
+    if (found == FOUND_NOTHING) return SKY_HIT;
+    return found == FOUND_OPAQUE ? hit_t : stock;
+}
+
+[RootSignature(PT_ROOT)]
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+    if (any(id.xy >= size)) return;
+    hit_out[id.xy] = GuideDistance(id.xy);
 }

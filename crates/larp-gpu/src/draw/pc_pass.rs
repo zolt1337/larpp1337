@@ -821,7 +821,7 @@ pub(super) struct PcRecorder {
     list_records: PcListRecords,
     list_record_words: Vec<u32>,
     list_record_index: FastMap<u64, ListRecordSpan>,
-    list_versions: Option<Arc<Mutex<Vec<Arc<MaterialVersion>>>>>,
+    list_versions: Option<usize>,
     fed_spans: [Option<FedSpan>; FED_SPANS],
     fed_span_next: usize,
     fed_held: bool,

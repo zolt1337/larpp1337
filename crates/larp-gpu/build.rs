@@ -8,6 +8,7 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=DXC");
     println!("cargo:rustc-check-cfg=cfg(screen_ao_shader)");
+    println!("cargo:rustc-check-cfg=cfg(pt_stable_shaders)");
     println!("cargo:rerun-if-changed=src/pt/screen_ao.hlsl");
     println!("cargo:rerun-if-changed=src/pt/shaders/pt_common.hlsli");
     let fixtures: [(&str, &[&str]); 2] = [("mesh_record", &["ms", "ps"]), ("mesh_inline_cbv", &["ms", "ps", "cs"])];
@@ -50,6 +51,29 @@ fn main() {
             assert!(status.success(), "mesh parity fixture failed to compile");
         }
         println!("cargo:rustc-cfg=mesh_record_fixture");
+
+        // Keep the checked-in DXIL as the default. No extra SDK is required for normal builds.
+        println!("cargo:rerun-if-changed=src/pt/shaders/pt_common.hlsli");
+        println!("cargo:rerun-if-changed=src/pt/shaders/pt_scene.hlsli");
+        for (source, output, defines) in [
+            ("pt_contact_ao", "pt_contact_filtered", &["-DPT_AO_FILTERED"][..]),
+            ("pt_sun_shadow", "pt_sun_early", &["-DPT_SUN_EARLY"][..]),
+            ("pt_guide_fill", "pt_guide_early", &[][..]),
+        ] {
+            let path = format!("src/pt/shaders/{source}.hlsl");
+            println!("cargo:rerun-if-changed={path}");
+            let status = std::process::Command::new(&dxc)
+                .args(["-T", "cs_6_6", "-E", "main", "-HV", "2021", "-O3"])
+                .args(["-Qstrip_reflect", "-Qstrip_debug", "-WX"])
+                .args(defines)
+                .arg("-Fo")
+                .arg(dir.join(format!("{output}.dxil")))
+                .arg(path)
+                .status()
+                .expect("compile optional PT shaders");
+            assert!(status.success(), "failed to compile {output}");
+        }
+        println!("cargo:rustc-cfg=pt_stable_shaders");
     }
     println!("cargo:rustc-check-cfg=cfg(mesh_record_fixture)");
     println!("cargo:rustc-link-arg=/EXPORT:D3D12SDKVersion,DATA");

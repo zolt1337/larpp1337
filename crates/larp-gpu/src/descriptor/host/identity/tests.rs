@@ -440,6 +440,83 @@ fn pt_material_binding_keeps_buffer_alive_and_rotates_slot_on_new_buffer() {
 }
 
 #[test]
+fn pt_material_rotation_preserves_metadata_for_all_recording_lists() {
+    let test = "descriptor::host::identity::tests::pt_material_rotation_preserves_metadata_for_all_recording_lists";
+    if super::rig::in_child_with(test, &[("LARP_PT_HIT_PROBE", "1")]).is_some() {
+        return;
+    }
+    let world = TitleWorld::new(RECORDS, RING, NULL_CONSTANT);
+    let pc = world.heap.host().unwrap().identity().unwrap();
+    let host = crate::host::host().unwrap();
+    let a = super::rig::title_buffer(103);
+    let b = super::rig::title_buffer(104);
+    let first = crate::shadow::find(a, 4096).unwrap();
+    let second = crate::shadow::find(b, 8192).unwrap();
+    let recording = host.new_list().unwrap();
+    let cached = host.new_list().unwrap();
+    let next = host.new_list().unwrap();
+    let original = pc.ensure_pt_material_view(&recording, &first, a, 4096).unwrap();
+    assert_eq!(pc.ensure_pt_material_view(&cached, &first, a, 4096), Some(original));
+    let meta = pc.read_pt_slot_meta(original.0).unwrap();
+    assert!(meta.is_resident());
+    assert_eq!(meta.byte_length, 4096);
+    // The slot has already been acquired, even before bind_pt_heap starts
+    // tracking descriptor use on the list that got a cache hit.
+    let replacement = pc.ensure_pt_material_view(&next, &second, b, 8192).unwrap();
+    assert_ne!(original.0, replacement.0);
+    assert_eq!(original.1, replacement.1);
+    assert_eq!(pc.read_pt_slot_meta(original.0), Some(meta));
+    drop(recording);
+    assert_eq!(pc.read_pt_slot_meta(original.0), Some(meta), "the cache hit also owns the old row");
+    pc.bind_pt_heap(&cached);
+    cached.close();
+    assert_eq!(pc.read_pt_slot_meta(original.0), Some(meta));
+    host.wait_for_t4_test(&[&cached]);
+    cached.release();
+    assert_eq!(pc.read_pt_slot_meta(original.0), Some(crate::pt::PtSlotMeta::invalid()));
+    assert_eq!(pc.read_pt_slot_meta(replacement.0).unwrap().byte_length, 8192);
+    drop(next);
+    drop(first);
+    drop(second);
+    crate::shadow::unregister(103, a);
+    crate::shadow::unregister(104, b);
+}
+
+#[test]
+fn pt_material_subranges_keep_distinct_rows_until_the_list_is_abandoned() {
+    let test = "descriptor::host::identity::tests::pt_material_subranges_keep_distinct_rows_until_the_list_is_abandoned";
+    if super::rig::in_child_with(test, &[("LARP_PT_HIT_PROBE", "1")]).is_some() {
+        return;
+    }
+    let world = TitleWorld::new(RECORDS, RING, NULL_CONSTANT);
+    let pc = world.heap.host().unwrap().identity().unwrap();
+    let addr = super::rig::title_buffer(105);
+    let shadow = crate::shadow::find(addr, 8192).unwrap();
+    let list = crate::host::host().unwrap().new_list().unwrap();
+    let (a, _, _) = pc.ensure_pt_material_view(&list, &shadow, addr, 4096).unwrap();
+    let first = pc.read_pt_slot_meta(a).unwrap();
+    let (b, _, _) = pc.ensure_pt_material_view(&list, &shadow, addr + 4, 4092).unwrap();
+    let second = pc.read_pt_slot_meta(b).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(second.raw_bias, (shadow.buffer_offset(addr + 4) % 16) as u32);
+    assert_eq!(second.byte_length, 4092);
+    let (c, _, _) = pc.ensure_pt_material_view(&list, &shadow, addr + 4, 2048).unwrap();
+    assert!(c != a && c != b);
+    let current = pc.read_pt_slot_meta(c).unwrap();
+    assert!(current.is_resident());
+    assert_eq!(current.byte_length, 2048);
+    assert_eq!(pc.read_pt_slot_meta(a), Some(first));
+    assert_eq!(pc.read_pt_slot_meta(b), Some(second));
+    drop(list);
+    for retired in [a, b] {
+        assert_eq!(pc.read_pt_slot_meta(retired), Some(crate::pt::PtSlotMeta::invalid()));
+    }
+    assert_eq!(pc.read_pt_slot_meta(c), Some(current));
+    drop(shadow);
+    crate::shadow::unregister(105, addr);
+}
+
+#[test]
 fn a_path_tracing_list_lets_freed_slots_go_once_it_has_landed() {
     if in_child("descriptor::host::identity::tests::a_path_tracing_list_lets_freed_slots_go_once_it_has_landed").is_some() {
         return;
@@ -455,4 +532,13 @@ fn a_path_tracing_list_lets_freed_slots_go_once_it_has_landed() {
     host.wait_for_t4_test(&[&list]);
     list.release();
     assert!(crate::draw::native_free_horizon() > ticket);
+}
+
+#[test]
+fn stable_records_respect_the_native_path_and_explicit_budget() {
+    use super::profile_record_dwords;
+    assert_eq!(profile_record_dwords(None, true, true), 256 << 18);
+    assert_eq!(profile_record_dwords(Some("80"), true, true), 80 << 18);
+    assert_eq!(profile_record_dwords(None, false, true), 64 << 18);
+    assert_eq!(profile_record_dwords(None, true, false), 128 << 18);
 }

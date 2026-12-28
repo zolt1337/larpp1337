@@ -1938,22 +1938,33 @@ unsafe impl Send for SpareLiveBuffer {}
 const LIVE_SPARES_MAX: usize = 8;
 static LIVE_SPARES: Mutex<Vec<SpareLiveBuffer>> = Mutex::new(Vec::new());
 
+// Keep best-fit selection, preserving return order among the other idle buffers.
+fn take_live_spare<T>(spares: &mut Vec<T>, need: u64, capacity: impl Fn(&T) -> u64) -> Option<T> {
+    let max_cap = need.saturating_mul(4).max(256 << 10);
+    let (index, _) = spares
+        .iter()
+        .map(capacity)
+        .enumerate()
+        .filter(|&(_, cap)| cap >= need && cap <= max_cap)
+        .min_by_key(|&(_, cap)| cap)?;
+    Some(spares.remove(index))
+}
+
+// A full pool of incompatible capacities must not permanently reject the new
+// working set. The caller drops the longest-idle resource after unlocking.
+fn return_live_spare<T>(spares: &mut Vec<T>, spare: T) -> Option<T> {
+    let excess = (spares.len() == LIVE_SPARES_MAX).then(|| spares.remove(0));
+    spares.push(spare);
+    excess
+}
+
 impl Drop for LiveBuffer {
     fn drop(&mut self) {
         let Some(resource) = self.resource.take() else { return };
         let excess = {
             let mut spares = LIVE_SPARES.lock().unwrap_or_else(|e| e.into_inner());
-            if spares.len() < LIVE_SPARES_MAX {
-                spares.push(SpareLiveBuffer {
-                    resource,
-                    gpu: self.gpu,
-                    data: self.data,
-                    cap: self.cap,
-                });
-                None
-            } else {
-                Some(resource)
-            }
+            let spare = SpareLiveBuffer { resource, gpu: self.gpu, data: self.data, cap: self.cap };
+            return_live_spare(&mut spares, spare)
         };
         drop(excess);
     }
@@ -1976,16 +1987,9 @@ pub(super) fn upload_live(table: &[u64], offsets: &[u32]) -> Option<(Arc<LiveBuf
         return None;
     }
     let (offsets_at, need) = live_upload_layout(table.len(), offsets.len());
-    let max_cap = need.saturating_mul(4).max(256 << 10);
     let reused = {
         let mut spares = LIVE_SPARES.lock().unwrap_or_else(|e| e.into_inner());
-        let idx = spares
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.cap >= need && s.cap <= max_cap)
-            .min_by_key(|(_, s)| s.cap)
-            .map(|(i, _)| i);
-        idx.map(|i| spares.swap_remove(i))
+        take_live_spare(&mut spares, need, |s| s.cap)
     };
     let SpareLiveBuffer { resource, gpu, data, cap } = match reused {
         Some(s) => s,
@@ -11606,6 +11610,29 @@ mod live_parts_tests {
         assert!(off1 >= 100 * 8);
         assert_eq!(tot1 % 256, 0);
         assert!(tot1 >= off1 + 50 * 4);
+    }
+
+    #[test]
+    fn full_live_spares_adapt_after_a_table_resize() {
+        use super::{LIVE_SPARES_MAX, live_upload_layout, return_live_spare, take_live_spare};
+
+        let (_, need) = live_upload_layout(2 * 4096, 4096);
+        assert_eq!(need, 80 << 10);
+        let fresh = need.next_power_of_two();
+        for stale in [64u64 << 10, 512u64 << 10] {
+            let mut spares = vec![stale; LIVE_SPARES_MAX];
+            assert_eq!(take_live_spare(&mut spares, need, |&cap| cap), None);
+            assert_eq!(return_live_spare(&mut spares, fresh), Some(stale));
+            assert_eq!(spares.len(), LIVE_SPARES_MAX);
+            assert_eq!(take_live_spare(&mut spares, need, |&cap| cap), Some(fresh));
+            assert_eq!(return_live_spare(&mut spares, fresh), None);
+        }
+
+        // Best fit regardless of age. On a tie, take the oldest compatible
+        // buffer. Preserve the relative order of idle buffers even on a hit.
+        let mut sizes = vec![(256u64 << 10, 0), (fresh, 1), (64 << 10, 2), (fresh, 3)];
+        assert_eq!(take_live_spare(&mut sizes, need, |s| s.0), Some((fresh, 1)));
+        assert_eq!(sizes, [(256 << 10, 0), (64 << 10, 2), (fresh, 3)]);
     }
 
     #[test]
