@@ -170,6 +170,16 @@ Added in the latest pass over the tree:
   otherwise the regular ray-traced path stays active. The GPU test is compiled
   only with that shader.
 
+- `shader` / `gpu`: local RT shadow fixes for blocky lamp and TV shadows on
+  NVIDIA (#830). Compares numbers joined with a stale lane mask once per wave,
+  keeps the title's `class << 6 | value` shadow-atlas layout and unpacks it to
+  linear around the lighting via `larp-gpu::shadow_atlas`, translates local
+  shadow programs with precise FP, runs the traced light-mask programs as whole
+  waves, divides the Poisson denoiser's nine-sample sum by nine, and presets the
+  checkerboard trace's two uninitialised f16 distances to infinity. The
+  `shadow_atlas` pass was adapted to this tree's `barriers`/`resource` APIs
+  (the deleted `rrraw` module is not used).
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -232,6 +242,12 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `cargo check -p larp --bin larp` — passed
 - `larp-gpu` built and linked with #1065; `pt::tests::screen_ao` is gated on
   `screen_ao_shader` (DXC at build time) and did not run on this host
+- `larp-shader` `--test scalar_number_or_mask` — 12 passed; `--test shadow_atlas`
+  — 1 passed, 1 ignored; lib `lamp_shadow_tests` — 9 passed; `lds_preset_tests`
+  — 4 passed; `nonrt_lowering_rules_cover_expected_hashes_and_key_distinctly`
+  — passed (#830)
+- `larp-gpu` `shadow_atlas::tests` — 3 passed; `cargo check -p larp-gpu --lib
+  --features larp-formats/bcpack` passed (#830)
 - `dlssfg::drive::tests` — 6 passed; `cargo check -p larp --bin larp` passed.
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88

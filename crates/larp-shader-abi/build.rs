@@ -235,6 +235,8 @@ const AUX_SOURCES: &[&str] = &[
     "emit/bitcode/opt/lane_tests.rs",
     "emit/buffer_tests.rs",
     "emit/by_hash/hsm_cull_tests.rs",
+    "emit/by_hash/lamp_shadow_tests.rs",
+    "emit/by_hash/lds_preset_tests.rs",
     "emit/by_hash/wide_tiles_tests.rs",
     "emit/execz_tests.rs",
     "emit/host.rs",

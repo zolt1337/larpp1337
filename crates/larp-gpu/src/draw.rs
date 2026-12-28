@@ -9009,6 +9009,10 @@ impl State {
             note_dropped();
             return;
         }
+        let program = p.stages.first().map(|s| s.shader.hash.as_str());
+        if let Some(hash) = program {
+            crate::shadow_atlas::restore_before(list, self, hash, true);
+        }
         let flicker_enabled = crate::flicker::enabled();
         if flicker_enabled {
             self.flicker_compute_writer(list, p);
@@ -9096,6 +9100,9 @@ impl State {
         }
         if crate::mini_pix::active() {
             self.mini_pix_record_draw(list, "cs", Some(p), "ready", [x, y, z], true, None);
+        }
+        if let Some(hash) = program {
+            crate::shadow_atlas::unpack_after(list, self, hash);
         }
         if let Some(c) = self.rect_indirect_cache.as_deref_mut() {
             list.bump_indirect_epoch();
@@ -10066,6 +10073,14 @@ impl State {
             self.queried(list, true);
         }
         ran
+    }
+
+    /// The descriptor table bound at compute root slot `slot`: its first descriptor's address.
+    pub(crate) fn compute_table_address(&self, slot: usize) -> Option<u64> {
+        match self.compute.get(slot) {
+            Some(Root::Table(handle)) => Some(*handle),
+            _ => None,
+        }
     }
 
     fn roots_ref(&self, compute: bool) -> &Vec<Root> {
@@ -14703,6 +14718,10 @@ impl State {
                 }
             }
         }
+        let program = p.stages.first().filter(|_| kind == DISPATCH).map(|s| s.shader.hash.as_str());
+        if let Some(hash) = program {
+            crate::shadow_atlas::restore_before(list, self, hash, false);
+        }
         let gather = far_gather_barriers(p, kind == DISPATCH);
         if gather.before {
             crate::barriers::sync_wait(list);
@@ -14828,6 +14847,9 @@ impl State {
             if let Some(c) = self.rect_indirect_cache.as_deref_mut() {
                 list.bump_indirect_epoch();
                 c.clear();
+            }
+            if let Some(hash) = program {
+                crate::shadow_atlas::unpack_after(list, self, hash);
             }
             self.local_dispatched += 1;
         } else {
