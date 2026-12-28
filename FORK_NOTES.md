@@ -258,6 +258,13 @@ Added in the latest pass over the tree:
   live. New `crates/larp-gpu/src/rr_pane_memory.rs`; pane-resolve dispatch now
   receives the camera for the memory pass.
 
+- `gpu`: order phone photo readback before render-target reuse (#1274).
+  The native item copy into a readback block now marks the rectangle-wave
+  boundary on its backing list like `CopyTextureRegion`. For the observed
+  960x536 RGBA8 phone snapshot footprint it also records full GPU waits
+  before and after the copy (no CPU wait), so a repeated clear of the target
+  cannot overwrite rows of the photo while it is being read back.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -382,6 +389,10 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   passed. The D3D12 pane-memory GPU tests need the same unavailable host device
   and could not run here. (Running all `inbox::tests` in parallel can flake on
   the shared `last_inbox_seq` static; 41/41 pass with `--test-threads=1`.)
+- #1274: `cargo check -p larp-gpu --lib --features larp-formats/bcpack` and
+  `zero_gs_rect_wave_tests` (3 passed) passed. The regression test
+  `photo_item_keeps_all_rows_across_target_reuse` is `#[ignore]`d as requiring
+  a hardware D3D12 adapter with enhanced barriers and was not run here.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
