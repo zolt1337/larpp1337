@@ -180,6 +180,11 @@ Added in the latest pass over the tree:
   `shadow_atlas` pass was adapted to this tree's `barriers`/`resource` APIs
   (the deleted `rrraw` module is not used).
 
+- `shader`: batch the checked-load lowering for sun leaf alpha (#1224). The
+  lowerer materializes a buffer result once, anchors the sun leaf call to the
+  instruction and reads its alpha kinds from the first checked dword; the
+  `sun_alpha` corpus test now also translates through `emit::translate_pc`.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -252,6 +257,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `dlssfg::xefg_keep_tests` that create a D3D12 device fail on this host with
   the environmental D3D12 SDK configuration error `0x887E0003`; the other 88
   `dlssfg::` tests passed.
+- `larp-shader` `--lib sun_alpha` — passed (#1224; corpus-gated test skipped on
+  this host without `LARP_CORPUS_DXBC_DIR`).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
