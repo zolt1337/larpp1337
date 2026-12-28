@@ -185,6 +185,12 @@ Added in the latest pass over the tree:
   instruction and reads its alpha kinds from the first checked dword; the
   `sun_alpha` corpus test now also translates through `emit::translate_pc`.
 
+- `pacing` / `reflex`: clear a live Reflex frame-pacing limit when frame pacing
+  switches off (#1228). Leaving a paced state sends an interval of zero while
+  keeping Reflex on, clears the frame pacing override, sleep arm and applied
+  limit, and retries while the driver still reports the limit stuck; unpaced
+  ticks skip the pre-tick sleep while that stopped limit remains.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -259,6 +265,8 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `dlssfg::` tests passed.
 - `larp-shader` `--lib sun_alpha` — passed (#1224; corpus-gated test skipped on
   this host without `LARP_CORPUS_DXBC_DIR`).
+- `larp-gpu` `--lib --features larp-formats/bcpack
+  live_pacing_off_clears_reflex_limit_and_pacing_state` — passed (#1228).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
