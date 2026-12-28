@@ -237,6 +237,18 @@ Added in the latest pass over the tree:
   screen-space pick at `0x3592879` is patched to always decline the march, so
   those reflections are traced instead of reusing pieces of the last picture.
 
+- `rr`: describe glass to Ray Reconstruction as its own surface (#1139). The
+  glass prepass's pane normal, roughness, depth and hit distance are copied
+  right where the pane is resolved, and after the guides are decoded they
+  overwrite the glass pixels with the pane's dielectric specular albedo,
+  normal, roughness and hit distance (borrowed from a same-facing neighbour
+  when the pixel has no ray) and scale diffuse albedo by how much the pane
+  reflects. The pane resolve also applies the bright-ray limit of 48 to the
+  ray itself instead of to the exposure-multiplied value and no longer draws
+  filled rays black. `LARP_RR_GLASS_GUIDES=0` turns the guides off; the two
+  pane-resolve changes stay. New `crates/larp-gpu/src/rr_glass.rs` with two
+  runtime-compiled compute shaders.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -349,6 +361,11 @@ Checked on Windows x64 against `larp-gpu` unit tests:
 - `larp-hle` `--lib rtultra` — 36 passed, including
   `reflections_leave_out_the_last_picture_only_with_the_cut_under_ray_reconstruction`
   (#1136).
+- `cargo check -p larp-gpu --lib --features larp-formats/bcpack` passed for
+  #1139. Its GPU test
+  `rrdecode::frontdoor::glass::tests::glass_in_front_is_told_as_its_own_surface_and_the_rest_is_left_alone_on_d3d12`
+  could not run here: no D3D12 host device is available on this machine (same
+  environmental failure as the other GPU tests).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:

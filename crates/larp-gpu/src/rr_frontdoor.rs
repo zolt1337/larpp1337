@@ -12,6 +12,9 @@ use crate::{
     resource::{self, HostTexture},
 };
 
+#[path = "rr_glass.rs"]
+pub(crate) mod glass;
+
 static EXPOSURE_KNEE: OnceLock<AtomicBool> = OnceLock::new();
 
 fn exposure_knee_switch() -> &'static AtomicBool {
@@ -1032,6 +1035,9 @@ fn decode(
             &req.camera,
             extras,
         );
+        if let Ok((outputs, _)) = &result {
+            glass::describe(list, size, &depth, req.inverted, &req.camera, outputs);
+        }
         if result.is_ok()
             && let Some((_, p)) = &wet
         {
@@ -1489,9 +1495,9 @@ float channel(float c) {
     return isfinite(c) && c >= 0.0 ? c : 0.0;
 }
 
-float3 guard_layer(float3 c, float e) {
+float3 guard_layer(float3 c) {
     c = float3(channel(c.r), channel(c.g), channel(c.b));
-    float peak = max(c.r, max(c.g, c.b)) * e;
+    float peak = max(c.r, max(c.g, c.b));
     if (peak > 48.0) {
         uint prior;
         counters.InterlockedAdd(0, 1, prior);
@@ -1506,12 +1512,12 @@ void resolve_pane(uint3 id : SV_DispatchThreadID) {
     uint2 p = id.xy;
     if (any(p >= size)) return;
     uint owner = owners[p];
-    bool owned = owner != 0xffffffffu && (owner & 0x20000000u) == 0u;
+    bool owned = owner != 0xffffffffu;
     float e = exposure.Load(int3(0, 0, 0));
     float3 c = 0.0;
     float d = 10000.0;
     if (owned && isfinite(e) && e > 0.0) {
-        c = guard_layer(radiance[p], e);
+        c = guard_layer(radiance[p]);
         float hit = distance_in[p];
         if (isfinite(hit) && hit != 0.0) d = hit < 0.0 || hit >= 10000.0 ? -10000.0 : -hit;
     }
@@ -1650,6 +1656,9 @@ pub fn opaque_cut_active() -> bool {
 /// Called by the RR startup worker. Publish both pipelines together so a
 /// frame cannot bypass stock before the history reset is available.
 pub(crate) fn prewarm_pipelines(device: &ID3D12Device) {
+    if glass::wanted() {
+        glass::prewarm(device);
+    }
     PIPELINES.get_or_init(|| {
         [(RESOLVE, s!("resolve")), (RESET, s!("reset"))].map(|(source, entry)| {
             compile_live_pass(device, source, entry)
@@ -2725,6 +2734,9 @@ fn enqueue_pane<const N: usize, const R: usize, const W: usize>(
                 barriers::flush(list);
                 list.mark_work();
                 list.foreign(|| pane_dispatch(list, &pass, lease.slot.as_ref().unwrap(), &words, counter.as_deref()));
+                if let [_, (distance, _), (owners, _), ..] = &reads[..] {
+                    glass::keep(list, device, pane, [words[0], words[1]], distance, owners);
+                }
                 state.after_foreign(list);
                 if let (Some(layer), Some(counter), Some(epoch)) = (pane, counter, epoch) {
                     counter.lend(list);
@@ -3844,11 +3856,11 @@ mod tests {
 void test_guard() {
     counters.Store(0, 0);
     DeviceMemoryBarrier();
-    test_output.Store3(0, asuint(guard_layer(float3(6.25, 3.5, 1.125), 2.0)));
-    test_output.Store3(12, asuint(guard_layer(float3(24.0, 12.0, 6.0), 2.0)));
-    test_output.Store3(24, asuint(guard_layer(float3(96.0, 48.0, 24.0), 2.0)));
-    test_output.Store3(36, asuint(guard_layer(float3(asfloat(0x7fc00000u), -1.0, 2.0), 1.0)));
-    test_output.Store3(48, asuint(guard_layer(float3(asfloat(0x7f800000u), 0.0, 1.0), 1.0)));
+    test_output.Store3(0, asuint(guard_layer(float3(6.25, 3.5, 1.125))));
+    test_output.Store3(12, asuint(guard_layer(float3(24.0, 12.0, 6.0))));
+    test_output.Store3(24, asuint(guard_layer(float3(96.0, 48.0, 24.0))));
+    test_output.Store3(36, asuint(guard_layer(float3(asfloat(0x7fc00000u), -1.0, 2.0))));
+    test_output.Store3(48, asuint(guard_layer(float3(asfloat(0x7f800000u), 0.0, 1.0))));
 }
 "#;
         let override_source = std::env::var_os("LARP_TEST_PANE_RESOLVE")
@@ -3914,7 +3926,7 @@ void test_guard() {
             read.Map(0, None, Some(&mut mapped)).unwrap();
             let result = mapped.cast::<[u32; 16]>().read();
             read.Unmap(0, None);
-            let expected: [f32; 15] = [6.25, 3.5, 1.125, 24., 12., 6., 24., 12., 6., 0., 0., 2., 0., 0., 1.];
+            let expected: [f32; 15] = [6.25, 3.5, 1.125, 24., 12., 6., 48., 24., 12., 0., 0., 2., 0., 0., 1.];
             assert_eq!(result[..15], expected.map(f32::to_bits));
             assert_eq!(result[15], 1);
         }

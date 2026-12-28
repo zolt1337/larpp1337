@@ -26,6 +26,7 @@ The bundled launchers clear unknown inherited `LARP_*` variables and keep allowl
 | `LARP_CONTROLS_INI` | `<path>` | unset (searched) | Explicit `controls.ini` path. For `bindings.ini`, use `LARP_BINDINGS_INI`. The runtime searches the install folder, the title data folder, the executable folder and the working directory. |
 | `LARP_MOUSE_SENS` | float (e.g. `1.0`, `1.5`) | `1.0` | Mouse look sensitivity multiplier (can also be set in `controls.ini`). |
 | `LARP_MOUSE_INVERT_Y` | `0`, `1` | `0` | Inverts vertical mouse look when `1`. |
+| `LARP_RR_GLASS_GUIDES` | `1`, `0` (or `on`, `off`) | `1` | Describes glass to DLSS Ray Reconstruction as a surface of its own, with the pane's normal, roughness, reflectance and hit distance, in place of what lies behind it. It takes effect where the raw glass reflections do (see `LARP_RR_GLASS_CUT`). `0`, `off`, `false` or `no` turns it off. Read at start. |
 | `LARP_WHEEL_SCROLL_INVERT` | `0`, `1` | `0` | Inverts scroll-wheel weapon/radio cycling direction. |
 | `LARP_VEHICLE_AUTO_CENTER` | `1`/`on`, `auto`, `0`/`off` | `1` (on) | `0` keeps the vehicle camera where you left it (no auto-center); `auto` holds it free for 1.5 s after mouse motion, then auto-centers smoothly (build 1.0.2.1). Also `vehicle_auto_center` in `controls.ini`. |
 | `LARP_KEYBOARD_DRIVING` | `0`, `1` | `0` | Set `1` for keyboard driving: at the wheel W / S are gas / brake, Shift / Ctrl lean, right / left mouse buttons are LB / RB (build 1.0.2.1). Also `keyboard_driving` in `controls.ini`. |
