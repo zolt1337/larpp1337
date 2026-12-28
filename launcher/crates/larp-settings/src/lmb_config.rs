@@ -2459,7 +2459,7 @@ mod tests {
         cfg.meta.shader_hash = "370024dc".into();
         cfg.meta.last_version = "v0.7.0".into();
         cfg.meta.cache_slot = "v070-a".into();
-        cfg.meta.old_cache_dir = r"C:\Users\me\AppData\Local\larp-more-better\cache-v07".into();
+        cfg.meta.old_cache_dir = r"C:\Users\me\AppData\Local\larpp1337\cache-v07".into();
         let text = cfg.serialize();
         assert!(text.contains("cache_epoch = \"v070-a\""));
         assert!(text.contains("last_version = \"v0.7.0\""));

@@ -1,4 +1,4 @@
-# LMB Launcher · Xbox Series (GDK) Runtime Shell for Windows x64
+# larpp1337 Launcher · Xbox Series (GDK) Runtime Shell for Windows x64
 
 The launcher keeps every setting in `lmb.toml` beside `larp-launcher.exe`. On first open it imports v0.6 `options.ini`, `settings.ini`, `env.ini` and `game-dir.txt` into `lmb.toml` once, archives the old files under `data/migrated-v06-<ts>/` and shows a dismissible banner. Saves are never touched.
 
@@ -54,7 +54,7 @@ Actions that delete or replace data ask for a second click. Esc or B cancels.
 
 ### Shortcuts and bug reports
 
-Tools → Desktop shortcut creates `LMB Launcher.lnk` on the Windows Desktop. It opens the launcher.
+Tools → Desktop shortcut creates `larpp1337 Launcher.lnk` on the Windows Desktop. It opens the launcher.
 
 Tools → Bug report writes a local ZIP under `reports`. Include latest save is off by default. Turn it on to include your newest save in the next report only. The launcher takes all complete containers up to 128 KiB (including profile and settings) and the newest larger slot from the active save configuration. Each container includes its manifest and all numbered blobs under `save/<config>/<container>/v<N>/`. To restore into a clean install, close the game and copy the contents of `save/` into `data/<TitleId>/saves/0009000000000001/`, preserving the folders.
 
@@ -129,6 +129,6 @@ The v0.6 adapter keeps a preset `LARP_CACHE_DIR`, otherwise it uses `%LOCALAPPDA
 
 Cinematic follows High End PC and keeps `sync_interval = 2` to preserve T0’s tree pop-in and flicker fix from `98f47b8` and `42e1644`. The other four presets delete `sync_interval`. A game-side preset value of `default` removes every matching assignment across sections and preserves inline comments. All five omit `desired_fps`. Switching presets resets only the launcher and game keys used by the five presets, leaving bindings, paths, HDR and saves alone.
 
-Offline installations render the built-in procedural Dusk backdrop and Steam grid images locally, and optionally load user-provided loose PNG/JPEG files from `artwork/` or `LarpLauncher/art`.
+Offline installations render the built-in procedural Dusk backdrop and Steam grid images locally, and optionally load user-provided loose PNG/JPEG files from `artwork/` or `larpp1337/art`.
 
 To verify the Windows wait path, run `bash tools/play-fixture.sh` with an isolated Cargo target directory on the build machine. The last line gives the generated installation directory. The fixture signs a synthetic title with a disposable key and builds a separate test launcher. Supply `LARP_TEST_REMOVE=delete` and `LARP_UNKNOWN_PARENT=delete` to the test launcher and run `--play`. Check for code 37 and a completed session. Rebuild without the test pin for distribution.

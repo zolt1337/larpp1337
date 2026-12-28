@@ -4,7 +4,7 @@ Supply your own legally obtained Xbox Series (GDK) title directory, including it
 
 ## 1. Prerequisites & Folder Layout
 
-Download `larp-more-better-v0.6.0-universal.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
+Download `larpp1337-v0.6.0-universal.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
 
 ```text
 Larp\

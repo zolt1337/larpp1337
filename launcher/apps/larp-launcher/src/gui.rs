@@ -222,7 +222,7 @@ const PRESET_KEEP: u32 = 2095;
 const ACH_ITEM_BASE: u32 = 2100;
 const CHOICE: u32 = 2700;
 const TEMPLATE: u32 = 3000;
-const RELEASES: &str = "https://github.com/larp-more-better/larp-more-better/releases";
+const RELEASES: &str = "https://github.com/zolt1337/larpp1337/releases";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Page {
@@ -2429,7 +2429,7 @@ impl AppState {
                     res.version, res.files_installed
                 );
                 if res.disabled_mnk {
-                    msg.push_str(" · vise-mnk.asi paused for LMB KB&M");
+                    msg.push_str(" · vise-mnk.asi paused for larpp1337 KB&M");
                 }
                 if res.backed_up_foreign_xinput.is_some() {
                     msg.push_str(" · old xinput backed up");

@@ -1,4 +1,4 @@
-LMB LAUNCHER v0.9.0
+larpp1337 Launcher v0.9.0
 Windows x64
 
 FIRST RUN

@@ -761,7 +761,7 @@ pub fn install_vise_from_zip_bytes(
     // Ensure `enable_luau_watch = true` in `bin/vise.ini`
     ensure_luau_watch_enabled(&bin.join("vise.ini"))?;
 
-    // Auto-disable `vise-mnk.asi` when LMB native KB&M is enabled
+    // Auto-disable `vise-mnk.asi` when larpp1337 native KB&M is enabled
     let disabled_mnk = sync_vise_mnk(root, cfg)?;
 
     // Record install state for future upgrades / rollbacks
@@ -826,7 +826,7 @@ pub fn ensure_luau_watch_enabled(ini_path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Keep `bin/plugins/vise-mnk.asi` disabled while LMB native KB&M + `vise_auto_disable_mnk` are ON.
+/// Keep `bin/plugins/vise-mnk.asi` disabled while larpp1337 native KB&M + `vise_auto_disable_mnk` are ON.
 pub fn sync_vise_mnk(root: &Path, cfg: &LmbConfig) -> Result<bool> {
     if !(cfg.controls.kbm_enabled && cfg.mods.vise_auto_disable_mnk) {
         return Ok(false);

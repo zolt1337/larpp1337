@@ -1082,7 +1082,7 @@ impl AppState {
         // Header strip
         label(
             p,
-            "LARP MORE BETTER · NATIVE SETUP",
+            "larpp1337 · NATIVE SETUP",
             left,
             y + 24.,
             font::LABEL,

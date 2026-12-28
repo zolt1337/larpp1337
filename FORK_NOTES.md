@@ -20,6 +20,16 @@ this fork starts from an import snapshot of v0.9.0 and records its own changes
 on top. The GPL-3.0-or-later license and the upstream credits in `LICENSE` and
 `CREDITS.md` are kept unchanged.
 
+## Branding
+
+The build, launcher, window titles, executable metadata, error and log text,
+update/report links and default data folders are branded `larpp1337`
+(`larpp1337 Launcher`, `%LOCALAPPDATA%\larpp1337`, release archives named
+`larpp1337-v*.zip`, and GitHub links pointing at `zolt1337/larpp1337`).
+Technical engine identifiers (`larp.exe`, crate names, `LARP_*` variables and
+`lmb.toml`) and upstream attribution in `README.md`, `CREDITS.md` and this
+file are kept unchanged.
+
 ## Improvements on top of v0.9.0
 
 Already committed on the fork:
@@ -393,6 +403,17 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `zero_gs_rect_wave_tests` (3 passed) passed. The regression test
   `photo_item_keeps_all_rows_across_target_reuse` is `#[ignore]`d as requiring
   a hardware D3D12 adapter with enhanced barriers and was not run here.
+- Rename to `larpp1337`: `cargo check --workspace --all-targets` passed in
+  `launcher/`; `larp-settings` 60 unit and 8 protocol tests passed;
+  `larp-launcher` library filters passed (`updater` 45, `frontier` 95,
+  `saves` 24, `achievements` 5, `mods::inventory` 3, `report` 28,
+  `steam_shortcut` 6, `nv_heap` 19, `preflight` 23); launcher binary
+  `every_tab_label_is_drawn_in_full_at_both_window_sizes` passed. The full
+  launcher binary suite had 223 passed, 2 ignored, 2 symlink tests failed
+  (`gui::legacy_cache::tests`, host symlink permissions), and
+  `gui::smoke::smoke_exercises_all_destinations` failed because Steam was
+  running (`Steam reopened`). `native_setup::tests::source_files_uses_microsoft_game_config_executable_name`
+  also failed on a Windows filename-case expectation unrelated to branding.
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:

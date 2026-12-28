@@ -536,7 +536,7 @@ impl Surface {
     pub fn new(smoke: bool) -> Result<Self> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-            let class = w!("LarpLauncherWindow");
+            let class = w!("larpp1337LauncherWindow");
             let instance: HINSTANCE = GetModuleHandleW(None)?.into();
             let wc = WNDCLASSW {
                 hInstance: instance,
@@ -568,7 +568,7 @@ impl Surface {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("LMB Launcher"),
+                w!("larpp1337 Launcher"),
                 WS_OVERLAPPEDWINDOW,
                 area.left + (area.right - area.left - width) / 2,
                 area.top + (area.bottom - area.top - height) / 2,
@@ -1015,7 +1015,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             Action::PickPresetImport => {
                 let filters = [
                     COMDLG_FILTERSPEC {
-                        pszName: w!("LMB Presets (.toml)"),
+                        pszName: w!("larpp1337 Presets (.toml)"),
                         pszSpec: w!("*.toml"),
                     },
                     COMDLG_FILTERSPEC {
@@ -1365,7 +1365,7 @@ fn open_window_slot() -> Result<(std::os::windows::io::OwnedHandle, bool)> {
     use std::os::windows::io::{FromRawHandle, OwnedHandle};
     use windows::Win32::System::Threading::CreateMutexW;
     unsafe {
-        let handle = CreateMutexW(None, false, w!("Local\\LarpMoreBetterLauncherGuiV1"))?;
+        let handle = CreateMutexW(None, false, w!("Local\\larpp1337LauncherGuiV1"))?;
         let exists = GetLastError() == ERROR_ALREADY_EXISTS;
         Ok((OwnedHandle::from_raw_handle(handle.0), exists))
     }
@@ -1376,7 +1376,7 @@ fn claim_window() -> Result<Option<std::os::windows::io::OwnedHandle>> {
         Ok(crate::claim_gui(guard, exists, || {
             // The first process may still be registering the window class.
             for _ in 0..40 {
-                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), w!("LMB Launcher")) {
+                if let Ok(hwnd) = FindWindowW(w!("larpp1337LauncherWindow"), w!("larpp1337 Launcher")) {
                     if IsIconic(hwnd).as_bool() {
                         let _ = ShowWindow(hwnd, SW_RESTORE);
                     }
@@ -1614,7 +1614,7 @@ mod tests {
         let start = Instant::now();
         let window = loop {
             ensure!(start.elapsed().as_secs() < 15, "No launcher window");
-            if let Ok(hwnd) = unsafe { FindWindowW(w!("LarpLauncherWindow"), None) } {
+            if let Ok(hwnd) = unsafe { FindWindowW(w!("larpp1337LauncherWindow"), None) } {
                 let mut pid = 0;
                 unsafe {
                     GetWindowThreadProcessId(hwnd, Some(&mut pid));

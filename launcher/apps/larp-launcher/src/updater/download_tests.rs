@@ -8,7 +8,7 @@ use std::{
 
 const ZIP: &str = "/release.zip";
 const SUMS: &str = "/SHA256SUMS.txt";
-const ARCHIVE: &str = "LarpMoreBetter-v0.7.1.zip";
+const ARCHIVE: &str = "larpp1337-v0.7.1.zip";
 const OLD_VERSION: &str = r#"{"version":"v0.7.0"}"#;
 const NEW_VERSION: &str = r#"{"version":"v0.7.1"}"#;
 const DEADLINE: Duration = Duration::from_secs(10);

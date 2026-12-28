@@ -622,9 +622,9 @@ impl AppState {
             BASE.with_alpha(249),
             0.,
         );
-        let badge = Rect::new(x + 48., y + 25., 46., 30.);
+        let badge = Rect::new(x + 48., y + 25., 86., 30.);
         p.gradient(badge, GRAD, 45., RADIUS_SM);
-        p.text_center("LMB", badge.x + badge.w * 0.5, y + 47., font::CAPTION, DARK);
+        p.text_center("larpp1337", badge.x + badge.w * 0.5, y + 47., font::CAPTION, DARK);
         label(p, "LAUNCHER", badge.right() + 11., y + 48., font::HEADING, WHITE);
         if matches!(self.page, Page::Launching | Page::Crash) {
             return;
@@ -750,7 +750,7 @@ impl AppState {
     }
     fn home(&mut self, p: &mut Painter, x: f32, y: f32) {
         if !self.logo_art {
-            label(p, "Larp More Better", x + 48., y + 210., font::DISPLAY, WHITE);
+            label(p, "larpp1337", x + 48., y + 210., font::DISPLAY, WHITE);
             label(p, "Launcher", x + 48., y + 274., font::DISPLAY, PINK);
         }
         self.button(
@@ -1012,7 +1012,7 @@ impl AppState {
     }
     fn setup(&mut self, p: &mut Painter, x: f32, y: f32, n: u8) {
         let left = x + 96.;
-        label(p, "LARP MORE BETTER · SETUP", left, y + 113., font::BODY, PINK);
+        label(p, "larpp1337 · SETUP", left, y + 113., font::BODY, PINK);
         for i in 0..3 {
             p.rect(
                 Rect::new(left + i as f32 * 83., y + 145., 73., 5.),

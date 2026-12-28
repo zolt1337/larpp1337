@@ -1,12 +1,12 @@
 # v0.6.0 downloads and upgrades
 
-Download `larp-more-better-v0.6.0-universal.zip` from [Releases](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.6.0). This Windows x64 package includes the desktop launcher and both engine builds. It requires a legally obtained Xbox Series (GDK) title directory.
+Download `larpp1337-v0.6.0-universal.zip` from [Releases](https://github.com/zolt1337/larpp1337/releases/tag/v0.6.0). This Windows x64 package includes the desktop launcher and both engine builds. It requires a legally obtained Xbox Series (GDK) title directory.
 
 | Release file | Contents |
 |---|---|
-| `larp-more-better-v0.6.0-universal.zip` | Desktop launcher, `launcher.cmd`, `bin\larp.exe` (x86-64-v3), `bin\larp-znver5.exe` (Zen 5), runtime libraries and replacement shaders |
-| `larp-more-better-v0.6.0-source-<commit>.zip` | Corresponding GPL-3.0-or-later source |
-| `larp-more-better-v0.6.0-SHA256SUMS.txt` | SHA-256 hashes of release assets |
+| `larpp1337-v0.6.0-universal.zip` | Desktop launcher, `launcher.cmd`, `bin\larp.exe` (x86-64-v3), `bin\larp-znver5.exe` (Zen 5), runtime libraries and replacement shaders |
+| `larpp1337-v0.6.0-source-<commit>.zip` | Corresponding GPL-3.0-or-later source |
+| `larpp1337-v0.6.0-SHA256SUMS.txt` | SHA-256 hashes of release assets |
 
 ## Upgrading from v0.5.x
 
@@ -16,4 +16,4 @@ The old `cache-w5-experimental\` is incompatible with v0.6.0. The first launch c
 
 ## Verifying a download
 
-Run `Get-FileHash .\larp-more-better-v0.6.0-universal.zip -Algorithm SHA256` and compare it with the published checksums. Inside the zip, `BUILD.txt` identifies the engine commit and `SHA256SUMS.txt` lists the packaged file hashes.
+Run `Get-FileHash .\larpp1337-v0.6.0-universal.zip -Algorithm SHA256` and compare it with the published checksums. Inside the zip, `BUILD.txt` identifies the engine commit and `SHA256SUMS.txt` lists the packaged file hashes.

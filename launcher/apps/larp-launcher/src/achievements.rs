@@ -1495,8 +1495,7 @@ fn collect_import_sources(
     if let Some(local) = local_app_data {
         for sub in [
             "larp",
-            "larp-more-better",
-            "LarpMoreBetter",
+            "larpp1337",
             "larp-epoch3-frontier",
         ] {
             for fname in ["achievements.json", "achievements.txt"] {
@@ -2166,7 +2165,7 @@ mod tests {
             enabled: false,
             path: root.join("mods/Achievements.dll"),
             display_dir: "mods\\".into(),
-            loader: "LMB Native".into(),
+            loader: "larpp1337 Native".into(),
             size_bytes: 1024,
             file_count: 1,
             description: String::new(),

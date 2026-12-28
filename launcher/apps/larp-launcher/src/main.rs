@@ -566,7 +566,7 @@ fn main() -> ExitCode {
                         "Could not start the game.\n\n{e:#}\n\nSee logs/play.log.err for details."
                     )
                 } else {
-                    format!("Could not open LMB Launcher.\n\n{e:#}")
+                    format!("Could not open larpp1337 Launcher.\n\n{e:#}")
                 };
                 if let Ok(path) = env::current_exe()
                     && let Some(root) = path.parent()
@@ -583,7 +583,7 @@ fn main() -> ExitCode {
                         let _ = MessageBoxW(
                             None,
                             &HSTRING::from(message),
-                            w!("LMB Launcher"),
+                            w!("larpp1337 Launcher"),
                             MB_OK | MB_ICONERROR,
                         );
                     }

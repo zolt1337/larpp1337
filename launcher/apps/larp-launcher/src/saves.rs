@@ -170,7 +170,7 @@ fn push_candidate(
     }
 }
 
-/// Discover save sources across sibling LMB/runner installs (`../larp-*`, etc.),
+/// Discover save sources across sibling larpp1337/runner installs (`../larp-*`, etc.),
 /// `%LOCALAPPDATA%`, and caller-supplied extra folders or `.zip` archives.
 /// Strictly deduplicates NTFS junctions and symlinks and excludes `root`'s own active saves.
 pub fn discover_save_sources(
@@ -251,8 +251,7 @@ fn discover_save_sources_in(
     if let Some(local) = local {
         for sub in [
             "larp",
-            "larp-more-better",
-            "LarpMoreBetter",
+            "larpp1337",
             "larp-epoch3-frontier",
             "larp-vodka",
             "Dilih",
@@ -978,7 +977,7 @@ mod tests {
     }
 
     fn old_install(dir: &Path, title_dir: &str) -> Result<PathBuf> {
-        let old = dir.join("LarpMoreBetter-v0.6.3");
+        let old = dir.join("larpp1337-v0.6.3");
         seed(&old.join("data").join(title_dir).join("saves"))?;
         fs::create_dir_all(old.join("bin"))?;
         fs::write(old.join("bin/larp.exe"), b"runner")?;

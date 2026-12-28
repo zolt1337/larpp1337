@@ -27,7 +27,7 @@ jq -n --slurpfile schema "$dest/bin/settings-schema.json" --arg h "$(sha larp.ex
 "launch":{"protocol":"run-v1","cwd":"root","console":"series-x","mutex":"one","channel":0},
 "catalog":{"schema":"bin/settings-schema.json","conflicts":"bin/conflicts.json","presets":[],"query":false},
 "cache":{"shader_hash":$h,"pack":$h,"tune":$h,"abi":"v1","segments":{}},
-"updates":{"channel":"off"},"issues":"https://github.com/larp-more-better/larp-more-better/issues/new","extensions":{"future":[]}
+"updates":{"channel":"off"},"issues":"https://github.com/zolt1337/larpp1337/issues/new","extensions":{"future":[]}
 } | .files["bin/settings-schema.json"]=$settings | .files["bin/conflicts.json"]=$conflicts' >"$dest/launcher-manifest.json"
 openssl pkeyutl -sign -rawin -inkey "$key" -in "$dest/launcher-manifest.json" -out "$dest/launcher-manifest.json.sig"
 echo "$dest"

@@ -1173,18 +1173,18 @@ fn managed_cache_dir(root: &Path, cfg: &LmbConfig, local_app_data: Option<&Path>
     if valid_cache_epoch(slot) {
         let name = format!("cache-{slot}");
         return match local_app_data.filter(|p| p.is_absolute()) {
-            Some(local) => local.join("larp-more-better").join(name),
+            Some(local) => local.join("larpp1337").join(name),
             None => root.join(name),
         };
     }
     if let Some(local) = local_app_data.filter(|p| p.is_absolute()) {
-        let v07 = local.join("larp-more-better/cache-v07");
+        let v07 = local.join("larpp1337/cache-v07");
         if v06::has_pack(&v07, true) {
             return v07;
         }
         // Automatic discovery/reuse of populated v06 cache packs when v07 is not yet populated
         for legacy_dir in [
-            local.join("larp-more-better/cache-v06"),
+            local.join("larpp1337/cache-v06"),
             local.join("larp-epoch3-frontier/cache-v06"),
             root.join("cache-v07"),
             root.join("cache-v06"),
@@ -1266,7 +1266,7 @@ fn cleanable_cache(root: &Path, local_app_data: Option<&Path>, dir: &Path) -> bo
     });
     let managed = local_app_data
         .filter(|p| p.is_absolute())
-        .map(|local| local.join("larp-more-better"));
+        .map(|local| local.join("larpp1337"));
     named
         && dir
             .parent()
@@ -1279,7 +1279,7 @@ fn legacy_cache(root: &Path, local_app_data: Option<&Path>, dir: &Path) -> bool 
             .filter(|p| p.is_absolute())
             .is_some_and(|local| {
                 [
-                    "larp-more-better/cache-v06",
+                    "larpp1337/cache-v06",
                     "larp-epoch3-frontier/cache-v06",
                 ]
                 .into_iter()
@@ -2948,9 +2948,9 @@ mod tests {
         let local = root.join("LocalAppData");
         let cfg = LmbConfig::default();
 
-        // Default points to larp-more-better/cache-v07
+        // Default points to larpp1337/cache-v07
         let def = resolved_cache_dir(root, &cfg, Some(&local));
-        assert_eq!(def, local.join("larp-more-better/cache-v07"));
+        assert_eq!(def, local.join("larpp1337/cache-v07"));
 
         // If v06 pack exists and v07 doesn't, automatically discovers & reuses v06
         let v06_pack = local.join("larp-epoch3-frontier/cache-v06");
@@ -3058,7 +3058,7 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        let managed = local.join("larp-more-better");
+        let managed = local.join("larpp1337");
         let v07 = managed.join("cache-v07");
         fs::create_dir_all(&v07)?;
         fs::write(v07.join("pack.data"), b"cached")?;
@@ -3280,9 +3280,9 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        let old = local.join("larp-more-better/cache-v07");
+        let old = local.join("larpp1337/cache-v07");
         slot_with_catalog_and_blobs(&old)?;
-        let fresh = local.join("larp-more-better/cache-v080-a");
+        let fresh = local.join("larpp1337/cache-v080-a");
         let mut cfg = LmbConfig::default();
 
         let rotated = plan_rotation_from_v070_to_v080(root, &local, &mut cfg);
@@ -3293,7 +3293,7 @@ mod tests {
         assert_eq!(rotated.carry, Some(planned.clone()));
         assert!(!fresh.exists());
         assert_eq!(
-            fs::read_dir(local.join("larp-more-better"))?.count(),
+            fs::read_dir(local.join("larpp1337"))?.count(),
             1,
             "planning must not create a lock or a slot"
         );
@@ -3469,7 +3469,7 @@ mod tests {
     #[test]
     fn concurrent_carries_into_one_slot_leave_one_whole_catalog() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let fresh = managed.join("cache-v080-a");
         let carries: Vec<CatalogCarry> = (1..=8u8)
             .map(|launcher| {
@@ -3525,7 +3525,7 @@ mod tests {
     #[test]
     fn a_launch_takes_the_slot_after_a_running_carry_and_keeps_later_carries_out() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let old = managed.join("cache-v07");
         let fresh = managed.join("cache-v080-a");
         catalog_of(&old, 7, 4096)?;
@@ -3588,7 +3588,7 @@ mod tests {
     #[test]
     fn only_a_launch_that_carries_sweeps_what_a_crash_left() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let old = managed.join("cache-v07");
         let fresh = managed.join("cache-v080-a");
         catalog_of(&old, 7, 4096)?;
@@ -3631,7 +3631,7 @@ mod tests {
     #[test]
     fn a_launch_refuses_when_the_slot_lock_cannot_be_taken() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let fresh = managed.join("cache-v080-a");
         fs::create_dir_all(slot_lock_path(&fresh)?)?;
         assert!(
@@ -3668,7 +3668,7 @@ mod tests {
     #[test]
     fn a_stalled_carry_keeps_the_slot_through_stop_and_never_publishes_after_it() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let old = managed.join("cache-v07");
         let fresh = managed.join("cache-v080-a");
         catalog_of(&old, 7, 3 << 20)?;
@@ -3706,7 +3706,7 @@ mod tests {
     #[test]
     fn a_carry_past_its_deadline_publishes_nothing_even_unpolled() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let old = managed.join("cache-v07");
         let fresh = managed.join("cache-v080-a");
         catalog_of(&old, 7, 4096)?;
@@ -3751,7 +3751,7 @@ mod tests {
     #[test]
     fn a_claim_won_after_its_deadline_frees_the_slot_and_is_never_handed_off() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let fresh = d.path().join("LocalAppData/larp-more-better/cache-v080-a");
+        let fresh = d.path().join("LocalAppData/larpp1337/cache-v080-a");
         let expired = CarryState::until(Instant::now());
         assert_eq!(
             SlotLock::claim(&fresh, Instant::now() + COPY_LIMIT, &expired)
@@ -3792,8 +3792,8 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        let old = local.join("larp-more-better/cache-v07");
-        let fresh = local.join("larp-more-better/cache-v080-a");
+        let old = local.join("larpp1337/cache-v07");
+        let fresh = local.join("larpp1337/cache-v080-a");
         fs::create_dir_all(&old)?;
         let mut cfg = LmbConfig::default();
         let planned = plan_rotation_from_v070_to_v080(root, &local, &mut cfg)
@@ -3836,7 +3836,7 @@ mod tests {
     #[test]
     fn a_slot_that_fails_its_safety_check_never_runs_the_carry() -> Result<()> {
         let d = tempfile::tempdir()?;
-        let managed = d.path().join("LocalAppData/larp-more-better");
+        let managed = d.path().join("LocalAppData/larpp1337");
         let old = managed.join("cache-v07");
         catalog_of(&old, 7, 4096)?;
         let elsewhere = d.path().join("elsewhere");
@@ -3902,7 +3902,7 @@ mod tests {
     #[test]
     fn a_legacy_cache_carry_survives_a_save_and_runs_on_the_retry() -> Result<()> {
         for prior in [
-            "larp-more-better/cache-v06",
+            "larpp1337/cache-v06",
             "larp-epoch3-frontier/cache-v06",
         ] {
             let d = tempfile::tempdir()?;
@@ -3911,7 +3911,7 @@ mod tests {
             let old = local.join(prior);
             slot_with_catalog_and_blobs(&old)?;
             let old_files = files_under(&old)?;
-            let fresh = local.join("larp-more-better/cache-v080-a");
+            let fresh = local.join("larpp1337/cache-v080-a");
             let planned = CatalogCarry {
                 from: old.clone(),
                 into: fresh.clone(),
@@ -3982,8 +3982,8 @@ mod tests {
     #[test]
     fn rotation_carries_only_the_pipeline_catalog_into_the_fresh_slot() -> Result<()> {
         for prior in [
-            "larp-more-better/cache-v07",
-            "larp-more-better/cache-v06",
+            "larpp1337/cache-v07",
+            "larpp1337/cache-v06",
             "larp-epoch3-frontier/cache-v06",
         ] {
             let d = tempfile::tempdir()?;
@@ -3996,7 +3996,7 @@ mod tests {
 
             let rotated = rotate_from_v070_to_v080(root, &local, &mut cfg);
             assert!(rotated.changed, "{prior}");
-            let fresh = local.join("larp-more-better/cache-v080-a");
+            let fresh = local.join("larpp1337/cache-v080-a");
             assert_eq!(resolved_cache_dir(root, &cfg, Some(&local)), fresh);
             assert_eq!(cfg.meta.cache_slot, "v080-a");
             assert_eq!(cfg.meta.cache_epoch, "v070-a", "{prior}");
@@ -4025,8 +4025,8 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        slot_with_catalog_and_blobs(&local.join("larp-more-better/cache-v07"))?;
-        let fresh = local.join("larp-more-better/cache-v080-a");
+        slot_with_catalog_and_blobs(&local.join("larpp1337/cache-v07"))?;
+        let fresh = local.join("larpp1337/cache-v080-a");
         fs::create_dir_all(fresh.join("pipelines"))?;
         fs::write(
             fresh.join("pipelines/created-pipelines.bin"),
@@ -4062,7 +4062,7 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        let old = local.join("larp-more-better/cache-v07");
+        let old = local.join("larpp1337/cache-v07");
         fs::create_dir_all(old.join("pipelines"))?;
         fs::write(old.join("pack.data"), b"cached")?;
         fs::write(
@@ -4081,7 +4081,7 @@ mod tests {
 
         let rotated = rotate_from_v070_to_v080(root, &local, &mut cfg);
         assert!(rotated.changed);
-        let fresh = local.join("larp-more-better/cache-v080-a");
+        let fresh = local.join("larpp1337/cache-v080-a");
         assert_eq!(resolved_cache_dir(root, &cfg, Some(&local)), fresh);
         assert_eq!(old_cache_dir(root, &cfg, Some(&local)), Some(old));
         let carried: Vec<String> = files_under(&fresh)?
@@ -4099,7 +4099,7 @@ mod tests {
         let mut cfg = LmbConfig::default();
         assert!(rotate_from_v070_to_v080(root, &local, &mut cfg).changed);
         assert_eq!(cfg.meta.cache_slot, "v080-a");
-        assert!(!local.join("larp-more-better/cache-v080-a").exists());
+        assert!(!local.join("larpp1337/cache-v080-a").exists());
         Ok(())
     }
 
@@ -4108,15 +4108,15 @@ mod tests {
         let d = tempfile::tempdir()?;
         let root = d.path();
         let local = root.join("LocalAppData");
-        slot_with_catalog_and_blobs(&local.join("larp-more-better/cache-v07"))?;
+        slot_with_catalog_and_blobs(&local.join("larpp1337/cache-v07"))?;
         let mut cfg = LmbConfig::default();
         cfg.meta.cache_dir = root.join("mine").to_string_lossy().into_owned();
         let rotated = rotate_from_v070_to_v080(root, &local, &mut cfg);
         assert!(rotated.changed && rotated.carry.is_none());
-        assert!(!local.join("larp-more-better/cache-v080-a").exists());
+        assert!(!local.join("larpp1337/cache-v080-a").exists());
         assert!(LaunchSlot::of(root, &cfg, Some(&local), None).is_none());
         assert_eq!(
-            fs::read_dir(local.join("larp-more-better"))?.count(),
+            fs::read_dir(local.join("larpp1337"))?.count(),
             1,
             "a custom cache folder gets no slot lock"
         );

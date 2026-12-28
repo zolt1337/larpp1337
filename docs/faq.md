@@ -31,7 +31,7 @@ Console titles expect a 16 GB **Unified Memory Architecture (UMA)** where CPU an
 
 ### 4. Where are the launchers?
 
-Download and extract the `larp-more-better-v0.6.0-universal.zip` release asset. Open `larp-launcher.exe` or `launcher.cmd`. The package also includes `configure.cmd`, `series-s.cmd` and `series-x.cmd`. Windows can hide the extensions.
+Download and extract the `larpp1337-v0.6.0-universal.zip` release asset. Open `larp-launcher.exe` or `launcher.cmd`. The package also includes `configure.cmd`, `series-s.cmd` and `series-x.cmd`. Windows can hide the extensions.
 
 ---
 

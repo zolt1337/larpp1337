@@ -171,7 +171,7 @@ pub fn ensure_game_bar_registration(exe_paths: &[PathBuf]) -> Result<usize> {
                 continue;
             }
             let subkey = format!(
-                "System\\GameConfigStore\\Children\\LmbLauncher-{}",
+                "System\\GameConfigStore\\Children\\larpp1337-{}",
                 leaf.replace('.', "_")
             );
             let mut hkey = HKEY::default();

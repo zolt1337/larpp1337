@@ -165,7 +165,7 @@ fn save_import_before_a_game_folder_infers_the_title_or_asks_for_the_game() -> R
     assert!(!a.busy());
     assert!(!root.join("data").exists());
 
-    let old = d.path().join("LarpMoreBetter-v0.6.3");
+    let old = d.path().join("larpp1337-v0.6.3");
     let slot = old.join("data/1234abcd/saves/0009000000000001");
     fs::create_dir_all(&slot)?;
     fs::write(slot.join("slot1.sav"), b"old-install")?;
@@ -264,7 +264,7 @@ fn same_cache_epoch_or_shader_hash_keeps_the_cache_and_says_so_once() -> Result<
         .local_app_data
         .as_ref()
         .unwrap()
-        .join("larp-more-better/cache-v07");
+        .join("larpp1337/cache-v07");
     ship(&mut a, "v0.7.0", Some("v070-a"), Some(HASH_A));
     assert!(notices(&a).is_empty() && a.writable() && !a.external);
     let meta = saved(&a)?.meta;
@@ -364,7 +364,7 @@ fn memory_and_prewarm_rows_persist_all_engine_choices() -> Result<()> {
 fn new_cache_epoch_rotates_the_default_cache_and_offers_one_click_cleanup() -> Result<()> {
     let d = tempfile::tempdir()?;
     let mut a = app(d.path())?;
-    let managed = a.local_app_data.as_ref().unwrap().join("larp-more-better");
+    let managed = a.local_app_data.as_ref().unwrap().join("larpp1337");
     let old = managed.join("cache-v07");
     let fresh = managed.join("cache-v070-b");
     ship(&mut a, "v0.7.0", Some("v070-a"), Some(HASH_A));
@@ -428,7 +428,7 @@ fn new_cache_epoch_rotates_the_default_cache_and_offers_one_click_cleanup() -> R
 }
 
 fn rotated_slot_with_a_catalog_to_carry(a: &mut AppState) -> Result<(PathBuf, PathBuf, Vec<u8>)> {
-    let managed = a.local_app_data.as_ref().unwrap().join("larp-more-better");
+    let managed = a.local_app_data.as_ref().unwrap().join("larpp1337");
     let old = managed.join("cache-v07");
     ship(a, "v0.7.0", Some("v070-a"), Some(HASH_A));
     pack(&old)?;
@@ -799,7 +799,7 @@ fn new_cache_epoch_never_moves_a_custom_cache_folder() -> Result<()> {
         a.local_app_data
             .as_ref()
             .unwrap()
-            .join("larp-more-better/cache-v070-b")
+            .join("larpp1337/cache-v070-b")
     );
     Ok(())
 }
@@ -2008,10 +2008,10 @@ fn startup_update_check_silent_offline_and_tools_overlay_controls() -> Result<()
         "tag_name": "v0.7.1",
         "draft": false,
         "prerelease": false,
-        "html_url": "https://mirror.example/larp-more-better/larp-more-better/releases/tag/v0.7.1",
+        "html_url": "https://mirror.example/zolt1337/larpp1337/releases/tag/v0.7.1",
         "body": "Performance and auto-update fixes",
         "assets": [
-            {"name": "LarpMoreBetter-v0.7.1.zip", "browser_download_url": "https://mirror.example/dl/lmb-071.zip"},
+            {"name": "larpp1337-v0.7.1.zip", "browser_download_url": "https://mirror.example/dl/lmb-071.zip"},
             {"name": "SHA256SUMS.txt", "browser_download_url": "https://mirror.example/dl/SHA256SUMS.txt"}
         ]
     }]"#;
@@ -2080,23 +2080,23 @@ fn gui_update_apply_downloads_verifies_sha256_and_preserves_user_files() -> Resu
     {
         let mut zw = zip::ZipWriter::new(&mut zip_buf);
         let opts = zip::write::SimpleFileOptions::default();
-        zw.start_file("LarpMoreBetter-v0.7.1/bin/version.json", opts)?;
+        zw.start_file("larpp1337-v0.7.1/bin/version.json", opts)?;
         zw.write_all(br#"{"version":"v0.7.1"}"#)?;
-        zw.start_file("LarpMoreBetter-v0.7.1/lmb.toml", opts)?;
+        zw.start_file("larpp1337-v0.7.1/lmb.toml", opts)?;
         zw.write_all(b"OVERWRITE_ATTEMPT")?;
-        zw.start_file("LarpMoreBetter-v0.7.1/saves/slot0.sav", opts)?;
+        zw.start_file("larpp1337-v0.7.1/saves/slot0.sav", opts)?;
         zw.write_all(b"OVERWRITE_ATTEMPT")?;
-        zw.start_file("LarpMoreBetter-v0.7.1/bin/dlssnr/user.bin", opts)?;
+        zw.start_file("larpp1337-v0.7.1/bin/dlssnr/user.bin", opts)?;
         zw.write_all(b"OVERWRITE_ATTEMPT")?;
         zw.finish()?;
     }
     let zip_bytes = zip_buf.into_inner();
     let sha = format!("{:x}", Sha256::digest(&zip_bytes));
-    let sums = format!("{sha}  LarpMoreBetter-v0.7.1.zip\n");
+    let sums = format!("{sha}  larpp1337-v0.7.1.zip\n");
 
     a.http = Arc::new(MapHttp(larp_settings::Map::from([
         (
-            "https://example.test/LarpMoreBetter-v0.7.1.zip".into(),
+            "https://example.test/larpp1337-v0.7.1.zip".into(),
             Ok(zip_bytes),
         ),
         (
@@ -2110,8 +2110,8 @@ fn gui_update_apply_downloads_verifies_sha256_and_preserves_user_files() -> Resu
         notes: "Fix crash".into(),
         prerelease: false,
         html_url: None,
-        asset_name: Some("LarpMoreBetter-v0.7.1.zip".into()),
-        asset_url: Some("https://example.test/LarpMoreBetter-v0.7.1.zip".into()),
+        asset_name: Some("larpp1337-v0.7.1.zip".into()),
+        asset_url: Some("https://example.test/larpp1337-v0.7.1.zip".into()),
         asset_sha256: None,
         asset_parts: vec![],
         checksums_url: Some("https://example.test/SHA256SUMS.txt".into()),
@@ -2421,7 +2421,7 @@ fn recomplauncher_manifest_is_valid() -> Result<()> {
     let raw = fs::read(&manifest_path).context("recomplauncher.json missing at workspace root")?;
     let json: serde_json::Value = larp_settings::parse(&raw)?;
     assert_eq!(json["format"], 1);
-    assert_eq!(json["repo"], "larp-more-better/larp-more-better");
+    assert_eq!(json["repo"], "zolt1337/larpp1337");
     assert_eq!(json["start"]["program"][0], "larp-launcher.exe");
     assert_eq!(json["start"]["args"][0], "--play");
     assert!(json["saves"].as_array().is_some_and(|s| !s.is_empty()));
@@ -2597,19 +2597,19 @@ fn gui_update_rollback_button_restores_previous_version_and_lmb_toml() -> Result
     {
         let mut zw = zip::ZipWriter::new(&mut zip_buf);
         let opts = zip::write::SimpleFileOptions::default();
-        zw.start_file("LarpMoreBetter-v0.7.1/bin/version.json", opts)?;
+        zw.start_file("larpp1337-v0.7.1/bin/version.json", opts)?;
         zw.write_all(br#"{"version":"v0.7.1"}"#)?;
-        zw.start_file("LarpMoreBetter-v0.7.1/bin/larp.exe", opts)?;
+        zw.start_file("larpp1337-v0.7.1/bin/larp.exe", opts)?;
         zw.write_all(b"new-engine-bytes")?;
         zw.finish()?;
     }
     let zip_bytes = zip_buf.into_inner();
     let sha = format!("{:x}", Sha256::digest(&zip_bytes));
-    let sums = format!("{sha}  LarpMoreBetter-v0.7.1.zip\n");
+    let sums = format!("{sha}  larpp1337-v0.7.1.zip\n");
 
     a.http = Arc::new(MapHttp(larp_settings::Map::from([
         (
-            "https://example.test/LarpMoreBetter-v0.7.1.zip".into(),
+            "https://example.test/larpp1337-v0.7.1.zip".into(),
             Ok(zip_bytes),
         ),
         (
@@ -2623,8 +2623,8 @@ fn gui_update_rollback_button_restores_previous_version_and_lmb_toml() -> Result
         notes: "Test release".into(),
         prerelease: false,
         html_url: None,
-        asset_name: Some("LarpMoreBetter-v0.7.1.zip".into()),
-        asset_url: Some("https://example.test/LarpMoreBetter-v0.7.1.zip".into()),
+        asset_name: Some("larpp1337-v0.7.1.zip".into()),
+        asset_url: Some("https://example.test/larpp1337-v0.7.1.zip".into()),
         asset_sha256: None,
         asset_parts: vec![],
         checksums_url: Some("https://example.test/SHA256SUMS.txt".into()),

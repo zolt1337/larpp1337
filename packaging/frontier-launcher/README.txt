@@ -1,4 +1,4 @@
-larp-more-better v0.6.0
+larpp1337 v0.6.0
 Windows x64 runtime for Xbox Series (GDK) titles
 ================================================
 

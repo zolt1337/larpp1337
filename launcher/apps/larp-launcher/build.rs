@@ -6,8 +6,8 @@ use std::{
 
 const MANIFEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-  <assemblyIdentity version="0.9.0.0" processorArchitecture="amd64" name="LarpMoreBetter.LmbLauncher" type="win32"/>
-  <description>LMB Launcher</description>
+  <assemblyIdentity version="0.9.0.0" processorArchitecture="amd64" name="larpp1337.Launcher" type="win32"/>
+  <description>larpp1337 Launcher</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -40,12 +40,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Larp More Better\0"
-      VALUE "FileDescription", "LMB Launcher\0"
+      VALUE "CompanyName", "larpp1337\0"
+      VALUE "FileDescription", "larpp1337 Launcher\0"
       VALUE "FileVersion", "0.9.0.0\0"
       VALUE "InternalName", "larp-launcher\0"
       VALUE "OriginalFilename", "larp-launcher.exe\0"
-      VALUE "ProductName", "Larp More Better\0"
+      VALUE "ProductName", "larpp1337\0"
       VALUE "ProductVersion", "0.9.0\0"
     END
   END
@@ -56,7 +56,7 @@ BEGIN
 END
 "#;
 
-/// Generate a valid 32x32 32-bit BGRA Windows `.ico` with LMB dusk gradient branding.
+/// Generate a valid 32x32 32-bit BGRA Windows `.ico` with larpp1337 dusk gradient branding.
 fn generate_ico() -> Vec<u8> {
     const W: u32 = 32;
     const H: u32 = 32;

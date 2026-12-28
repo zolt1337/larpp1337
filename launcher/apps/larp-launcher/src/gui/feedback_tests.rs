@@ -195,7 +195,7 @@ fn every_tab_label_is_drawn_in_full_at_both_window_sizes() -> Result<()> {
             previous = tab.right();
         }
         let brand = Rect::new(0., layout.y(18.), hit_rect(&a, NAV)?.x, 44. * layout.scale);
-        assert_eq!(glyphs(&a, brand).len(), letters("LMBLAUNCHER"));
+        assert_eq!(glyphs(&a, brand).len(), letters("larpp1337LAUNCHER"));
     }
     Ok(())
 }

@@ -495,7 +495,7 @@ pub(super) fn stream(
 ) -> Result<()> {
     cancel.check()?;
     let api = api()?;
-    let agent = format!("LMB-Launcher/{}\0", env!("CARGO_PKG_VERSION"));
+    let agent = format!("larpp1337-Launcher/{}\0", env!("CARGO_PKG_VERSION"));
     let agent: Vec<u16> = agent.encode_utf16().collect();
     let session = unsafe {
         (api.open)(
