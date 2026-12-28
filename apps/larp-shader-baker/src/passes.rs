@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -65,13 +65,20 @@ impl PassPlan {
     pub fn of(listed: Vec<PcPassTuple>) -> Result<Self> {
         ensure!(!listed.is_empty(), "no shader pass is listed");
         let count = listed.len();
-        let mut seen = HashSet::new();
-        let tuples: Vec<PcPassTuple> = listed
-            .iter()
-            .map(first_stage_alone)
-            .chain(listed.iter().cloned())
-            .filter(|tuple| seen.insert(tuple.clone()))
-            .collect();
+        // Rectangles add variants to a graphics pass. They share Stock and
+        // Quad with ordinary draws of the same programs, so plan the union
+        // once, in first-seen order, including implicit single-stage passes.
+        let mut positions = HashMap::<_, usize>::new();
+        let mut tuples = Vec::<PcPassTuple>::new();
+        for tuple in listed.iter().map(first_stage_alone).chain(listed.iter().cloned()) {
+            let key = (tuple.family, tuple.programs.clone());
+            if let Some(&at) = positions.get(&key) {
+                tuples[at].rectangles |= tuple.rectangles;
+            } else {
+                positions.insert(key, tuples.len());
+                tuples.push(tuple);
+            }
+        }
         let programs = tuples.iter().flat_map(|tuple| tuple.programs.iter().copied()).collect();
         Ok(Self { listed: count, tuples, programs })
     }
@@ -142,6 +149,33 @@ mod tests {
                 assert!(hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "{word}");
             }
         }
+    }
+
+    #[test]
+    fn rectangle_passes_share_stock_and_quad_with_the_same_ordinary_pass() {
+        let pair = "vertex:00000000000000aa pixel:00000000000000bb";
+        let rect = format!("{pair} rectangles");
+        for lines in [format!("{pair}\n{rect}"), format!("{rect}\n{pair}")] {
+            let plan = PassPlan::of(parse_manifest(&lines).unwrap()).unwrap();
+            assert_eq!(plan.listed, 2);
+            assert_eq!(plan.tuples.len(), 2);
+            assert_eq!(plan.tuples[0].programs, [0xaa]);
+            assert!(!plan.tuples[0].rectangles);
+            assert_eq!(plan.tuples[1].programs, [0xaa, 0xbb]);
+            assert!(plan.tuples[1].rectangles);
+        }
+    }
+
+    #[test]
+    fn a_rectangle_vertex_pass_upgrades_the_implicit_first_stage() {
+        let listed = parse_manifest(
+            "vertex:00000000000000aa pixel:00000000000000bb\nvertex:00000000000000aa rectangles",
+        ).unwrap();
+        let plan = PassPlan::of(listed).unwrap();
+        assert_eq!(plan.tuples.len(), 2);
+        assert_eq!(plan.tuples[0].programs, [0xaa]);
+        assert!(plan.tuples[0].rectangles);
+        assert!(!plan.tuples[1].rectangles);
     }
 
     #[test]

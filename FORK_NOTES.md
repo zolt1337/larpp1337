@@ -191,6 +191,11 @@ Added in the latest pass over the tree:
   limit, and retries while the driver still reports the limit stuck; unpaced
   ticks skip the pre-tick sleep while that stopped limit remains.
 
+- `shader-baker`: deduplicate passes that share stage programs (#1313).
+  Rectangle and ordinary manifests for the same program family now plan one
+  pass with their rectangle coverage unioned, in first-seen order, including
+  implicit first-stage entries.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -267,6 +272,7 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   this host without `LARP_CORPUS_DXBC_DIR`).
 - `larp-gpu` `--lib --features larp-formats/bcpack
   live_pacing_off_clears_reflex_limit_and_pacing_state` — passed (#1228).
+- `larp-shader-baker` `passes::tests` — 6 passed (#1313).
 - PowerShell launcher tests were not run: `pwsh` is not installed on this host.
 
 Known gaps:
