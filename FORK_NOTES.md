@@ -326,6 +326,69 @@ Added in the latest pass over the tree:
   Release metadata in `launcher/apps/larp-launcher/Cargo.toml` and
   `build.rs` was bumped to `1.0.0` / `1.0.0.0`.
 
+### Ports after the v1.0 package (not built into the local v1.0 install)
+
+- `trees`: let the change between tree models take 2x or 4x as long
+  (#1128, upstream by brunofgmag). `LARP_TREE_CROSSFADE=2|4` widens the
+  full-to-flat and flat-to-far model transitions instead of popping; unset
+  keeps the title's distance. The visualsettings.dat getter hook is from
+  vodka 0.9.1 `8cfadee4` by 0xcreate0 (GPL-3.0, credited in `CREDITS.md`).
+  Needs build 1.0.2.1 and a full shader cache rebuild; read at start.
+- `rr`: draw more samples of the reserve light in dark corners (#1126,
+  upstream by brunofgmag). Contact occlusion cones run four rotations per
+  pixel and the final gather lights each pixel with the weighted mean of
+  four probes instead of one random draw. `LARP_LIGHT_MEAN=0` keeps the
+  title's single draw; `LARP_LIGHT_WALK=1` walks probes in order. Default
+  on costs about 0.3-0.6 ms/frame on the author's RTX 4080. Full shader
+  cache rebuild required; both switches are part of the baked shader key.
+- `rr`: blend raw reflections with the title's reserve light and settle
+  rough surfaces (#1179, upstream by brunofgmag). With
+  `LARP_RR_REFLECTION_CUT=1` (off by default), each raw opaque reflection
+  ray is mixed with the reserve light the title keeps for it, held by the
+  same samples each frame, while the title's own reflection lobe is kept
+  for rough surfaces. `LARP_RR_RAW_LIGHT=0`, `LARP_RR_SETTLE=0` and
+  `LARP_RR_SETTLED_ROUGH=0` turn the new pieces off;
+  `diag.rr_settled_rough` changes the last live. Also warms the reserve
+  light pipeline, captures the reflection ray's frame constants and own
+  material, and widens the decode view heap from 12 to 16. Full shader
+  cache rebuild required.
+- `movies`: use the title's own Bink colour tables (#1335, upstream by
+  sikrohytv125). The native Bink player hands the title the same limited
+  BT.601 or full-range tables the title's player picks by the movie's
+  0x10 flag, instead of always full-range BT.709, and reports the movie's
+  own sound track count.
+- `descriptor`: fit more view tables and wait for slots instead of
+  dropping draws (#1339, upstream by sikrohytv125). Dynamic tables can
+  split their slots into two runs around other tables' runs, and a
+  recording thread whose slots are all held waits up to 400 ms for lists
+  that have run to give some back instead of dropping a dispatch in a
+  particle chain.
+- `rr`: warm the wet-surface pass in the RR startup worker (#1334,
+  upstream by sikrohytv125), instead of hitching the first frame that
+  shows a wet surface for its roughly two-second compile.
+- `heapfeed`: audit the explosion/fire compute shader's constant stores
+  (#1142, upstream by binu3b3) by adding pipeline
+  `e99d19aac5b0bcb4` to `AUDITED_ALIAS_PIPELINES`.
+- `rt`: add `LARP_RT_ULTRA=gi` (#644, upstream by davemathews12; values
+  from magomed8887-sys's larp-more-better-rdna2 `230cd8d`). Shortens GI
+  and local-shadow history only, with no extra rays and reflections left
+  alone; wired through lmb.toml environment building, the live F10
+  setting, and the launcher registry/migrate token lists.
+- `rt`: stop sun shadows of still objects breaking into dots (#578,
+  upstream by manupa14). `LARP_FIRST_SPEED` (default on) stores zero speed
+  for a drawable whose old position is the origin or whose first move is
+  64 m or more in one frame. Retail build 1.0.2.1 (`b99f876b`) only;
+  image hash and site bytes are checked before writing.
+- `readback`: honour the destination corner and size of a texture read
+  back (#606, upstream by davemathews12). The CPU path writes only the
+  box the title asked for at its destination offset, keeping row tails,
+  column offsets and array-slice gaps untouched instead of rewriting the
+  whole destination row from offset zero; both `CopyTextureRegion` calls
+  pass the destination x/y/z. Box origin, alignment, extents and
+  pitch are checked, with empty boxes treated as no-ops. Pure-CPU tests
+  added in `larp-gpu/src/resource.rs` and `list.rs`; no GPU readback was
+  run on this host.
+
 ## Release v1.0
 
 Tag `v1.0` is the first tagged fork release with built Windows x64 assets:
@@ -516,6 +579,38 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   has 46 forward-slash entries under `larpp1337-v1.0-windows-x64/`, and
   `SHA256SUMS.txt` matches the ZIP and notes. No in-game/GPU test was possible
   on this host.
+
+- Post-v1.0 port batch (not built into the local v1.0 install):
+  - #1128: `cargo test -p larp-shader --lib tree` (12 passed);
+    `cargo test -p larp-shader --test tree_crossfade` (1 passed).
+  - #1126: `cargo test -p larp-shader --lib rr_raw` (11 passed at the
+    time; 12 after #1179).
+  - #1179: `cargo test -p larp-shader --lib rr_raw` (12 passed);
+    `cargo test -p larp-hle --lib rtultra` (37 passed);
+    `settings::inbox::tests::the_settled_rough_surfaces_change_without_a_reset`
+    passed; `cargo check -p larp` passed. The `larp-gpu --lib
+    --features larp-formats/bcpack frontdoor` tests ran 12 passed and 68
+    failed only on this host's missing D3D12 device ("a host D3D12
+    device").
+  - #1335: `cargo test -p larp-hle --lib bink_native` (112 passed, 2
+    ignored).
+  - #1339: `cargo test -p larp-gpu --lib --features larp-formats/bcpack
+    slotwait` (1 passed); descriptor D3D12 tests still fail on this host
+    for want of a host D3D12 device.
+  - #1334: covered by `cargo check -p larp` / the larp-gpu test build.
+  - #1142: `cargo test -p larp-gpu --lib --features larp-formats/bcpack
+    only_the_twenty_eight` (1 passed).
+  - #644: `cargo test -p larp-hle --lib rtultra` (38 passed);
+    `cargo test -p larp-hle --lib lmb_config` 56 passed and 2 async-writer
+    timing tests failed once and passed on rerun; `cargo check -p
+    larp-settings-core -p larp-launcher` in `launcher/` passed.
+  - #578: `cargo test -p larp-hle --lib first_speed` (3 passed).
+  - #606: `cargo test -p larp-gpu --lib --features larp-formats/bcpack
+    readback_rows_tests` (4 passed) and `readback_extent` (1 passed);
+    the earlier `readback` filter ran 17 passed / 7 failed / 7 ignored,
+    every failure a host-device test ("no GPU host" / D3D12 SDK error),
+    and `cargo check -p larp` passed.
+  No in-game run or GPU timing was possible on this host.
 
 Known gaps:
 
