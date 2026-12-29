@@ -1,4 +1,4 @@
-larpp1337 Launcher v1.0.1
+larpp1337 Launcher v1.0.0
 Windows x64
 
 FIRST RUN

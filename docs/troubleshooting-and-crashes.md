@@ -42,7 +42,7 @@ Use this guide to diagnose any startup error, exit code, or mid-game crash in se
   1. When a buffer's `getDimensions` size query shared a uniform heap handle with the buffer's loads.
   2. When compiling pixel shader `cad3ecfdcdcf2a7d` (breakable-glass alpha prepass).
 - **Fix:**
-  1. Install the [v1.0.1 Windows x64 package](releases.md) and update your Radeon driver.
+  1. Install the [v1.0 Windows x64 package](releases.md) and update your Radeon driver.
   2. If the same shader still fails, close the runtime and clear its active `cache-v06\` folder.
   3. Launch `series-s.cmd`.
   4. If a specific new shader hash still faults on an experimental AMD driver, you can skip it via `$env:LARP_LEAVE_OUT = '<16-char-hex-hash>'`.

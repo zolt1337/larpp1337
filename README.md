@@ -57,10 +57,10 @@ The fork keeps the runtime and launcher from v0.9.0, brands the build as `larpp1
 
 ## Downloads and upstream
 
-**Fork release (v1.0.1):**
+**Fork release (v1.0):**
 
-- [larpp1337 v1.0.1 — Windows x64 package](https://github.com/zolt1337/larpp1337/releases/download/v1.0.1/larpp1337-v1.0.1-windows-x64.zip)
-- [v1.0.1 release page and checksums](https://github.com/zolt1337/larpp1337/releases/tag/v1.0.1)
+- [larpp1337 v1.0 — Windows x64 package](https://github.com/zolt1337/larpp1337/releases/download/v1.0/larpp1337-v1.0-windows-x64.zip)
+- [v1.0 release page and checksums](https://github.com/zolt1337/larpp1337/releases/tag/v1.0)
 - [Release layout, upgrades and verification](docs/releases.md)
 
 **Upstream base (v0.9.0 — Moonshot):**

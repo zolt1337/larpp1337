@@ -34,7 +34,7 @@ Console titles expect a 16 GB **Unified Memory Architecture (UMA)** where CPU an
 
 ### 4. Where are the launchers?
 
-Download and extract the `larpp1337-v1.0.1-windows-x64.zip` release asset. Open `larp-launcher.exe`; on first run **Native Setup** converts your legally owned title folder into a native install (`larp.exe`, runtime/HAL DLLs, `packs\` and `lmb.toml`). See [Releases](releases.md) for the package layout. Windows can hide file extensions.
+Download and extract the `larpp1337-v1.0-windows-x64.zip` release asset. Open `larp-launcher.exe`; on first run **Native Setup** converts your legally owned title folder into a native install (`larp.exe`, runtime/HAL DLLs, `packs\` and `lmb.toml`). See [Releases](releases.md) for the package layout. Windows can hide file extensions.
 
 ---
 
