@@ -124,6 +124,14 @@ impl Sites {
         self.hash != CULL && !self.hashed() && self.keep & MEANS != 0
     }
 
+    fn mixes(&self) -> bool {
+        self.hash != CULL && !self.hashed() && self.keep & MIXES != 0
+    }
+
+    fn settles(&self) -> bool {
+        self.hash != CULL && !self.hashed() && self.keep & SETTLES != 0
+    }
+
     pub(super) fn verify(&self) -> Result<(), Stop> {
         #[cfg(test)]
         if !RESTORE.get().is_empty() && self.seen == 0 {
@@ -134,6 +142,7 @@ impl Sites {
             OPAQUE if !self.hashed() => 7,
             OPAQUE | OPAQUE_SSR | ALPHA | WATER | WATER_SSR | CULL => 3,
             PROBE_PLACES | EXTRA_PROBE_PLACES => 7,
+            LIGHT_IN_TIME => (if self.mixes() { 7 } else { 0 }) | (if self.settles() { 0x18 } else { 0 }),
             hash if repeated_draw(hash).is_some() => {
                 let drawn = if self.walks() { 2 } else { 0 };
                 let meant = match hash {
@@ -141,7 +150,7 @@ impl Sites {
                     CONES => 4,
                     _ => 0xc,
                 };
-                drawn | meant
+                drawn | meant | u8::from(self.mixes())
             }
             _ => 0,
         };
@@ -624,9 +633,91 @@ impl Lower<'_> {
         self.s.m.select(self.cur, enabled, selected, title)
     }
 
+    fn raw_reflects(&mut self, flags: (usize, u8), kinds: u32) -> Result<V, Why> {
+        let flags = self.raw_read(flags.0, Reg::V(flags.1))?;
+        let c = self.cur;
+        let m = &mut self.s.m;
+        let (kinds, zero) = (m.i32(kinds), m.i32(0));
+        let kind = m.bin(c, Bin::And, flags, kinds);
+        Ok(m.cmp(c, pred::NE, kind, zero))
+    }
+
+    fn raw_sign(&mut self, light: Averaged) -> Result<V, Why> {
+        let own = self.raw_reflects(light.flags, 4)?;
+        self.raw.seen |= 2;
+        let c = self.cur;
+        let m = &mut self.s.m;
+        let [minus, plus] = [-1.0f32, 1.0].map(|sign| m.i32(sign.to_bits()));
+        Ok(m.select(c, own, minus, plus))
+    }
+
+    fn raw_settled(&mut self, inst: &Inst, (at, memory): (usize, u8), seen: u8, r: V) -> Result<V, Why> {
+        if inst.name() != "v_mul_legacy_f32" {
+            return Err("raw reflection history cut");
+        }
+        let kept = self.raw_read(at, Reg::V(memory))?;
+        let kept = self.as_float(kept);
+        let word = self.host_word(RootType::Other(USER_SUN_RR), 0, 0);
+        self.raw.seen |= seen;
+        let c = self.cur;
+        let on = self.s.m.i32(RR_ON);
+        let on = self.s.m.cmp(c, pred::EQ, word, on);
+        Ok(self.s.m.select(c, on, kept, r))
+    }
+
+    pub(super) fn raw_weight(&mut self, inst: &Inst, r: V) -> Result<V, Why> {
+        if !self.raw.applies(inst) {
+            return Ok(r);
+        }
+        let Some(light) = averaged(self.raw.hash) else {
+            return Ok(r);
+        };
+        if self.raw.settles()
+            && let Some(cut) = light.darkness.iter().position(|cut| inst.machine.offset == cut.0)
+        {
+            return self.raw_settled(inst, light.darkness[cut], 8 << cut, r);
+        }
+        if !self.raw.mixes() || inst.machine.offset != light.weight.0 {
+            return Ok(r);
+        }
+        if inst.name() != "v_mul_legacy_f32" {
+            return Err("raw reflection history weight");
+        }
+        let own = self.raw_reflects(light.flags, 4)?;
+        let kept = self.raw_read(light.weight.0, Reg::V(light.weight.1))?;
+        let kept = self.as_float(kept);
+        self.raw.seen |= 4;
+        Ok(self.s.m.select(self.cur, own, r, kept))
+    }
+
     pub(super) fn raw_compare(&mut self, inst: &Inst, r: V) -> Result<V, Why> {
         if !self.raw.applies(inst) {
             return Ok(r);
+        }
+        if self.raw.mixes()
+            && let Some(light) = reserve(self.raw.hash)
+            && inst.machine.offset == light.compare
+        {
+            if inst.name() != "v_cmpx_eq_u32" {
+                return Err("raw reflection light compare");
+            }
+            let flags = self.raw_read(light.flags.0, Reg::V(light.flags.1))?;
+            self.raw.seen |= 1;
+            let c = self.cur;
+            let m = &mut self.s.m;
+            let (shaded, zero) = (m.i32(7), m.i32(0));
+            let class = m.bin(c, Bin::And, flags, shaded);
+            return Ok(m.cmp(c, pred::EQ, class, zero));
+        }
+        if self.raw.mixes()
+            && let Some(light) = averaged(self.raw.hash)
+            && inst.machine.offset == light.compare
+        {
+            if inst.name() != "v_cmp_eq_u32" {
+                return Err("raw reflection history compare");
+            }
+            self.raw.seen |= 1;
+            return self.raw_reflects(light.flags, 7);
         }
         if self.raw.hash == CULL && inst.machine.offset == 0xa4c && inst.name() == "v_cmpx_ne_u32" {
             return self.raw_cull(r);
@@ -661,6 +752,12 @@ impl Lower<'_> {
     pub(super) fn raw_tag(&mut self, inst: &Inst, r: V) -> Result<V, Why> {
         if !self.raw.applies(inst) {
             return Ok(r);
+        }
+        if self.raw.mixes()
+            && let Some(light) = averaged(self.raw.hash)
+            && inst.machine.offset == light.sign
+        {
+            return self.raw_sign(light);
         }
         if self.raw.hash != CULL || inst.machine.offset != 0xb94 || inst.name() != "v_cndmask_b32" {
             return Ok(r);
@@ -1025,6 +1122,26 @@ mod tests {
         }
     }
 
+    fn untouched<R>(f: impl FnOnce() -> R) -> R {
+        use crate::with_translation_setting as with;
+        let off = Some(false);
+        with(&WALK_ASKED, off, || with(&MEANS_ASKED, off, || with(&MIXES_ASKED, off, || with(&SETTLES_ASKED, off, f))))
+    }
+
+    #[test]
+    fn the_light_programs_are_changed_with_no_switch_set() {
+        let Some(dir) = std::env::var_os("LARP_CORPUS_DXBC_DIR").map(std::path::PathBuf::from) else {
+            eprintln!("Skipping the changed light without the title corpus");
+            return;
+        };
+        for hash in [LIGHT_IN_TIME, PROBES, THIN_PROBES, PROBE_PLACES, EXTRA_PROBE_PLACES, CONES] {
+            let bytes = std::fs::read(dir.join(format!("{hash:016x}.dxbc"))).unwrap();
+            let stock = untouched(|| crate::emit::translate_pc(&bytes)).unwrap();
+            let shipped = crate::emit::translate_pc(&bytes).unwrap();
+            assert!(shipped.dxil != stock.dxil, "{hash:016x}");
+        }
+    }
+
     #[test]
     fn the_light_edits_touch_only_their_own_sites() {
         let Some(dir) = std::env::var_os("LARP_CORPUS_DXBC_DIR").map(std::path::PathBuf::from) else {
@@ -1041,12 +1158,13 @@ mod tests {
             assert!(child.status.success() && said[0].contains("1 passed"), "{}{}", said[0], said[1]);
             return;
         }
-        let placed: [(u64, &'static [usize]); 5] = [
+        let placed: [(u64, &'static [usize]); 6] = [
             (PROBE_PLACES, &[0x1d0, 0x270, 0x788]),
             (EXTRA_PROBE_PLACES, &[0x10a0, 0x1100, 0x2a15c]),
             (CONES, &[0x230, 0x1210]),
-            (PROBES, &[0x3b0, 0x24b0, 0x27f0]),
-            (THIN_PROBES, &[0x1090, 0x31b8, 0x34f8]),
+            (PROBES, &[0x3b0, 0x1ff4, 0x24b0, 0x27f0]),
+            (THIN_PROBES, &[0x1090, 0x2cd4, 0x31b8, 0x34f8]),
+            (LIGHT_IN_TIME, &[0x102c, 0x1098, 0x1200, 0x13b0, 0x15bc]),
         ];
         let repeated = REPEATED_DRAWS
             .iter()
@@ -1056,13 +1174,8 @@ mod tests {
             with_static_view_promo(true, || {
                 for (hash, sites) in placed.into_iter().chain(repeated) {
                     let bytes = std::fs::read(dir.join(format!("{hash:016x}.dxbc"))).unwrap();
-                    let stock =
-                        crate::with_translation_setting(&MEANS_ASKED, Some(false), || translate(&bytes)).unwrap();
-                    let restored = |list| {
-                        crate::with_translation_setting(&WALK_ASKED, Some(true), || {
-                            crate::with_translation_setting(&RESTORE, list, || translate(&bytes))
-                        })
-                    };
+                    let stock = untouched(|| translate(&bytes)).unwrap();
+                    let restored = |list| crate::with_translation_setting(&RESTORE, list, || translate(&bytes));
                     assert!(restored(sites).unwrap().dxil == stock.dxil, "unrelated edit in {hash:016x}");
                     assert!(restored(&[]).unwrap().dxil != stock.dxil, "no change in {hash:016x}");
                     if sites.len() > 1 {
@@ -1084,10 +1197,8 @@ mod tests {
         crate::emit::set_host_max_wave(32);
         for (hash, words) in [(CONES, 1), (PROBES, 1), (THIN_PROBES, 1), (PROBE_PLACES, 0), (EXTRA_PROBE_PLACES, 0)] {
             let bytes = std::fs::read(dir.join(format!("{hash:016x}.dxbc"))).unwrap();
-            let stock =
-                crate::with_translation_setting(&MEANS_ASKED, Some(false), || crate::emit::translate_pc(&bytes)).unwrap();
-            let walked =
-                crate::with_translation_setting(&WALK_ASKED, Some(true), || crate::emit::translate_pc(&bytes)).unwrap();
+            let stock = untouched(|| crate::emit::translate_pc(&bytes)).unwrap();
+            let walked = crate::emit::translate_pc(&bytes).unwrap();
             let count = |plan: &crate::emit::PcTranslatePlan, kind| {
                 plan.pass_cbv_words.iter().filter(|word| word.root == RootType::Other(kind) && word.slot == 0).count()
             };

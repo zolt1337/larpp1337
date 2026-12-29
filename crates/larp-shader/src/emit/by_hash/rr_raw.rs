@@ -15,6 +15,66 @@ pub(in crate::emit) const PROBE_PLACES: u64 = 0xb538_852f_58c9_9307;
 pub(in crate::emit) const EXTRA_PROBE_PLACES: u64 = 0x39f0_e9ae_b156_a61c;
 pub(in crate::emit) const WALKS: u16 = 1;
 pub(in crate::emit) const MEANS: u16 = 2;
+pub(in crate::emit) const MIXES: u16 = 4;
+pub(in crate::emit) const SETTLES: u16 = 8;
+pub(in crate::emit) const LIGHT_IN_TIME: u64 = 0x34fb_51b8_a031_2e82;
+
+#[derive(Clone, Copy)]
+pub(in crate::emit) struct Reserve {
+    pub compare: usize,
+    pub flags: (usize, u8),
+}
+
+pub(in crate::emit) fn reserve(hash: u64) -> Option<Reserve> {
+    Some(match hash {
+        PROBES => Reserve {
+            compare: 0x1ff4,
+            flags: (0x1f98, 16),
+        },
+        THIN_PROBES => Reserve {
+            compare: 0x2cd4,
+            flags: (0x2c74, 12),
+        },
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::emit) struct Averaged {
+    pub flags: (usize, u8),
+    pub compare: usize,
+    pub sign: usize,
+    pub weight: (usize, u8),
+    pub darkness: [(usize, u8); 2],
+}
+
+pub(in crate::emit) fn averaged(hash: u64) -> Option<Averaged> {
+    (hash == LIGHT_IN_TIME).then_some(Averaged {
+        flags: (0x11f8, 20),
+        compare: 0x1200,
+        sign: 0x13b0,
+        weight: (0x15bc, 34),
+        darkness: [(0x102c, 35), (0x1098, 24)],
+    })
+}
+
+fn settles_asked() -> bool {
+    #[cfg(test)]
+    if let Some(asked) = SETTLES_ASKED.get() {
+        return asked;
+    }
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| kept_on(std::env::var("LARP_RR_SETTLE").ok().as_deref()))
+}
+
+fn mixes_asked() -> bool {
+    #[cfg(test)]
+    if let Some(asked) = MIXES_ASKED.get() {
+        return asked;
+    }
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| kept_on(std::env::var("LARP_RR_RAW_LIGHT").ok().as_deref()))
+}
 
 pub(in crate::emit) static REPEATED_DRAWS: [(u64, usize); 19] = [
     (CONES, 0x230),
@@ -79,7 +139,7 @@ fn walk_asked(asked: Option<&str>) -> bool {
     !asked.is_empty() && !refused(asked)
 }
 
-fn mean_kept(asked: Option<&str>) -> bool {
+fn kept_on(asked: Option<&str>) -> bool {
     !asked.map(str::trim).is_some_and(refused)
 }
 
@@ -89,7 +149,7 @@ fn means_asked() -> bool {
         return asked;
     }
     static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ASKED.get_or_init(|| mean_kept(std::env::var("LARP_LIGHT_MEAN").ok().as_deref()))
+    *ASKED.get_or_init(|| kept_on(std::env::var("LARP_LIGHT_MEAN").ok().as_deref()))
 }
 
 pub(in crate::emit) fn walk(hash: u64) -> Option<Walk> {
@@ -196,6 +256,8 @@ pub(in crate::emit) fn gather(hash: u64) -> Option<Gather> {
 thread_local! {
     pub(in crate::emit) static WALK_ASKED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(in crate::emit) static MEANS_ASKED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(in crate::emit) static MIXES_ASKED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(in crate::emit) static SETTLES_ASKED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 fn light(hash: u64) -> u16 {
@@ -203,7 +265,10 @@ fn light(hash: u64) -> u16 {
     let means = cones(hash).is_some() || gather(hash).is_some();
     let walks = if walks && Walk::asked() { WALKS } else { 0 };
     let means = if means && means_asked() { MEANS } else { 0 };
-    walks | means
+    let mixes = reserve(hash).is_some() || averaged(hash).is_some();
+    let mixes = if mixes && mixes_asked() { MIXES } else { 0 };
+    let settles = if averaged(hash).is_some() && settles_asked() { SETTLES } else { 0 };
+    walks | means | mixes | settles
 }
 
 thread_local! {
@@ -340,10 +405,10 @@ mod tests {
     #[test]
     fn the_light_is_averaged_unless_refused_and_only_where_it_is_gathered() {
         for on in [None, Some(""), Some("1"), Some("mean")] {
-            assert!(mean_kept(on), "{on:?}");
+            assert!(kept_on(on), "{on:?}");
         }
         for off in [Some("0"), Some(" Off "), Some("false"), Some("no")] {
-            assert!(!mean_kept(off), "{off:?}");
+            assert!(!kept_on(off), "{off:?}");
         }
         for hash in RR_RAW.into_iter().chain([PROBE_PLACES, EXTRA_PROBE_PLACES]).chain(REPEATED_DRAWS.map(|draw| draw.0)) {
             let gathered = [CONES, PROBES, THIN_PROBES].contains(&hash);
@@ -384,6 +449,22 @@ mod tests {
     }
 
     #[test]
+    fn only_the_reserve_light_is_mixed_and_only_its_memory_settles() {
+        for hash in RR_RAW.into_iter().chain([LIGHT_IN_TIME, PROBE_PLACES]).chain(REPEATED_DRAWS.map(|draw| draw.0)) {
+            for (mixes, settles) in [(false, false), (false, true), (true, false), (true, true)] {
+                crate::with_translation_setting(&MIXES_ASKED, Some(mixes), || {
+                    crate::with_translation_setting(&SETTLES_ASKED, Some(settles), || {
+                        let keep = scoped_rr_raw(hash).map_or(0, |raw| raw.keep);
+                        let mixed = [LIGHT_IN_TIME, PROBES, THIN_PROBES].contains(&hash);
+                        assert_eq!(keep & MIXES != 0, mixes && mixed, "{hash:016x}");
+                        assert_eq!(keep & SETTLES != 0, settles && hash == LIGHT_IN_TIME, "{hash:016x}");
+                    })
+                });
+            }
+        }
+    }
+
+    #[test]
     fn only_the_light_programs_join_the_raw_edits_with_the_walk() {
         assert!(REPEATED_DRAWS.windows(2).all(|pair| pair[0].0 < pair[1].0));
         let placed = [PROBE_PLACES, EXTRA_PROBE_PLACES];
@@ -392,10 +473,12 @@ mod tests {
             assert_eq!(walk(hash).is_some(), placed.contains(&hash), "{hash:016x}");
             assert_eq!(repeated_draw(hash).is_some(), !placed.contains(&hash), "{hash:016x}");
             for asked in [false, true] {
-                crate::with_translation_setting(&MEANS_ASKED, Some(false), || {
-                    crate::with_translation_setting(&WALK_ASKED, Some(asked), || {
-                        assert_eq!(scoped_rr_raw(hash), asked.then_some(RrRaw { keep: WALKS }), "{hash:016x}");
-                        assert_eq!(keyed(hash), asked, "{hash:016x}");
+                crate::with_translation_setting(&MIXES_ASKED, Some(false), || {
+                    crate::with_translation_setting(&MEANS_ASKED, Some(false), || {
+                        crate::with_translation_setting(&WALK_ASKED, Some(asked), || {
+                            assert_eq!(scoped_rr_raw(hash), asked.then_some(RrRaw { keep: WALKS }), "{hash:016x}");
+                            assert_eq!(keyed(hash), asked, "{hash:016x}");
+                        })
                     })
                 });
             }
