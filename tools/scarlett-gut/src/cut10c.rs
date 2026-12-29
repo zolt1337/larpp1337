@@ -13,8 +13,11 @@ use std::collections::BTreeMap;
 
 const CALLS: &[u8] = include_bytes!("../manifests/cut10c_calls.json");
 const READBACK: &[u8] = include_bytes!("../manifests/m6_2_readbacks_detours.json");
+#[cfg(test)]
 const FIXED: &[u8] = include_bytes!("../manifests/cut10c_fixed.json");
 const TEMPLATES: &[u8] = include_bytes!("../manifests/cut10c_templates.json");
+// Pinned LF SHA-256 of cut10c_fixed.json, shared with larp-convert::FIXED_SHA.
+const FIXED_SHA: &str = "261a174dfbfb73f5274e1eb839b265dc340bb19bd791b624e75e31242cf95dfc";
 
 #[derive(Deserialize)]
 pub struct Set {
@@ -49,7 +52,7 @@ pub fn select(opts: &PatchOptions, data: &[u8]) -> Result<Option<Set>> {
     let calls = enabled(all);
     let m6 = all.iter().any(|x| x.relay());
     ensure!(
-        m6 == (opts.byte_patches.sha256.as_ref() == Some(&sha256_hex(FIXED))),
+        m6 == (opts.byte_patches.sha256.as_deref() == Some(FIXED_SHA)),
         "M6.2 needs both readback rows and cut10c_fixed.json"
     );
     if !calls && !m6 {
@@ -309,6 +312,15 @@ pub fn reconstruct(pe: &Pe64, data: &[u8], ranges: &[PatchedRange]) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_fixed_manifest_matches_larp_convert_pin() {
+        assert_eq!(
+            sha256_hex(FIXED),
+            FIXED_SHA,
+            "cut10c_fixed.json must be checked out with LF line endings"
+        );
+    }
 
     #[test]
     fn schema_and_complete_site_inventory() -> Result<()> {

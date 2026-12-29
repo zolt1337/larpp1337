@@ -2,3 +2,9 @@
 # Keep cache keys stable across Git checkout settings.
 crates/larp-shader/src/**/*.rs text eol=lf
 crates/larp-gpu/src/shader_cache.rs text eol=lf
+
+# Hash-pinned detour and byte-patch manifests are embedded verbatim by
+# scarlett-gut and compared against lowercase SHA-256 pins in larp-convert.
+# Keep them LF so Windows autocrlf checkouts do not change the embedded hash.
+tools/scarlett-gut/manifests/*.json text eol=lf
+crates/larp-recomp/manifests/*.json text eol=lf
