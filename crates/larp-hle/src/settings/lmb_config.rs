@@ -2203,7 +2203,7 @@ pub fn build_startup_plan(doc: &LmbDocument, bench: bool) -> LmbStartupPlan {
         }
         if let Some(rt_ultra) = doc.get_str("graphics", "rt_ultra") {
             let r = rt_ultra.trim().to_ascii_lowercase();
-            if matches!(r.as_str(), "auto" | "crisp" | "max" | "raw" | "rr") {
+            if matches!(r.as_str(), "auto" | "crisp" | "max" | "raw" | "rr" | "gi") {
                 push("LARP_RT_ULTRA", r);
             }
         }

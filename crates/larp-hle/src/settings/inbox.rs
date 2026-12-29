@@ -3017,6 +3017,7 @@ fn apply_live_or_reset_setting(
                 "crisp" | "auto" => 1,
                 "max" => 2,
                 "raw" | "rr" => 3,
+                "gi" => 5,
                 _ => 0,
             };
             crate::rtultra::ask_mode(m);

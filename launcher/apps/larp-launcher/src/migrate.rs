@@ -728,7 +728,7 @@ fn migrate_from_legacy_locked(
                 }
                 "rt_ultra" => {
                     let s = v.to_ascii_lowercase();
-                    if matches!(s.as_str(), "off" | "auto" | "crisp" | "max" | "raw" | "rr") {
+                    if matches!(s.as_str(), "off" | "auto" | "crisp" | "max" | "raw" | "rr" | "gi") {
                         cfg.graphics.rt_ultra = s;
                         report.migrated_keys.push("graphics.rt_ultra".into());
                     }
