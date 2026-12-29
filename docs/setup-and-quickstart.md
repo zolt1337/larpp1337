@@ -7,10 +7,10 @@ Supply your own legally obtained Xbox Series (GDK) title directory, including it
 
 ## 1. Prerequisites & Folder Layout
 
-Download `larpp1337-v1.0-windows-x64.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
+Download `larpp1337-v1.0.1-windows-x64.zip` from [Releases](releases.md). Extract it into a new folder. The package has this layout.
 
 ```text
-larpp1337-v1.0-windows-x64\
+larpp1337-v1.0.1-windows-x64\
 ├── larp-launcher.exe
 ├── release-manifest.json
 ├── README.txt

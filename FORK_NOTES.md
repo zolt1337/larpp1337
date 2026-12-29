@@ -349,6 +349,24 @@ names under `larpp1337-v1.0-windows-x64/`.
 `docs/launchers/README.md`, `README.md`, `THIRD-PARTY.txt` and
 `launcher/distribution/README.txt` are updated for v1.0.
 
+## Release v1.0.1 (hotfix)
+
+Tag `v1.0.1` replaces v1.0's broken `scarlett-gut.exe` conversion step.
+`scarlett-gut` had compared `--byte-patches` SHA-256 against an embedded
+`cut10c_fixed.json` that was checked out with CRLF line endings on Windows
+`core.autocrlf=true` trees, while `larp-convert` stages the manifest with LF
+bytes and pins `FIXED_SHA`
+`261a174dfbfb73f5274e1eb839b265dc340bb19bd791b624e75e31242cf95dfc`. Native
+Setup therefore failed with
+`M6.2 needs both readback rows and cut10c_fixed.json`. The fix pins the LF
+SHA-256 directly in `scarlett-gut`, forces `eol=lf` for the hash-pinned
+manifest directories in `.gitattributes`, and adds the
+`embedded_fixed_manifest_matches_larp_convert_pin` regression test. The
+launcher and release metadata are bumped to `1.0.1`; the package is
+`larpp1337-v1.0.1-windows-x64.zip` with `SHA256SUMS.txt` and
+`RELEASE_NOTES_v1.0.1.md`. Docs and the distribution README point at the
+v1.0.1 package.
+
 Not ported:
 
 - #826 (`rrraw`): this tree no longer has `crates/larp-gpu/src/rrraw/`
@@ -423,6 +441,15 @@ Checked on Windows x64 against `larp-gpu` unit tests:
   `dlssfg::` tests passed.
 - `larp-shader` `--lib sun_alpha` — passed (#1224; corpus-gated test skipped on
   this host without `LARP_CORPUS_DXBC_DIR`).
+- Release v1.0.1 hotfix: `scarlett-gut` test
+  `cut10c::tests::embedded_fixed_manifest_matches_larp_convert_pin` passed.
+  Rerunning the previously failing `scarlett-gut patch` invocation against the
+  retail title executable with the packaged manifests exited 0 (544 detours,
+  23 byte patches, output SHA-256 `4c84b798…` matching the keep-index0
+  Bink/HTTP rehost pin); `scarlett-gut verify` reported `passed=true` with 387
+  extra detours, 23 byte patches verified and no errors. The extracted v1.0
+  install used for local save testing received the rebuilt `scarlett-gut.exe`.
+  Launcher `--self-test` passed for `1.0.1`.
 - `larp-gpu` `--lib --features larp-formats/bcpack
   live_pacing_off_clears_reflex_limit_and_pacing_state` — passed (#1228).
 - `larp-shader-baker` `passes::tests` — 6 passed (#1313).
